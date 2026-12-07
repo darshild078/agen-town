@@ -1,0 +1,354 @@
+:root {
+  --meadow: #dfe8dc;
+  --paper: #fcfdf9;
+  --ink: #1d2b25;
+  --faded: #4f6158;
+  --line: #b9c8b8;
+  --slate: #2f5168;
+  --warn: #8a3d12;
+  --sign: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+  font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--meadow);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --meadow: #17221f;
+    --paper: #223029;
+    --ink: #e8efe6;
+    --faded: #a8bbae;
+    --line: #3c5046;
+    --slate: #9cc6e0;
+    --warn: #f0a878;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2 {
+  font-family: var(--sign);
+  font-stretch: condensed;
+  margin: 0;
+}
+h1 {
+  font-size: 1.9rem;
+}
+h2 {
+  font-size: 1.15rem;
+}
+h2 span {
+  color: var(--faded);
+  font-weight: 400;
+}
+code {
+  overflow-wrap: anywhere;
+}
+ul,
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:focus-visible {
+  outline: 3px solid var(--slate);
+  outline-offset: 2px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 3px solid var(--ink);
+}
+header label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 14rem;
+}
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 0.35rem;
+  width: 100%;
+  max-width: 40rem;
+}
+header p {
+  margin: 0 0 0 auto;
+}
+.live::before {
+  content: "";
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: #3a8a4f;
+}
+.offline {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 0.35rem 0.8rem;
+  cursor: pointer;
+}
+button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+[hidden] {
+  display: none !important;
+}
+.usage {
+  color: var(--faded);
+  font-size: 0.87rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.7rem;
+}
+.village svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 3px solid var(--ink);
+}
+.grass {
+  fill: #a9c98f;
+}
+.road {
+  fill: #d8c9a3;
+}
+.wall {
+  fill: #f3ead6;
+  stroke: #6b5a45;
+}
+.sign,
+.name,
+.snore {
+  font-family: var(--sign);
+  text-anchor: middle;
+  fill: #1d2b25;
+}
+.sign {
+  font-size: 13px;
+}
+.name {
+  font-size: 10px;
+  paint-order: stroke;
+  stroke: #f3ead6;
+  stroke-width: 3px;
+}
+.snore {
+  font-size: 13px;
+  font-weight: 700;
+}
+.villager {
+  transition: transform 160ms linear;
+}
+.villager.sleeping .body {
+  opacity: 0.7;
+}
+.villager.working .body,
+.villager.reviewing .body {
+  animation: toil 0.7s ease-in-out infinite alternate;
+}
+@keyframes toil {
+  to {
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .villager {
+    transition: none;
+  }
+  .villager .body {
+    animation: none !important;
+  }
+}
+.bubble {
+  display: flex;
+  flex-direction: column;
+  height: 80px;
+}
+.bubble.above {
+  justify-content: flex-end;
+}
+.bubble p {
+  margin: 0;
+  padding: 4px 8px;
+  background: #fffdf5;
+  color: #1d2b25;
+  border: 2px solid #1d2b25;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.25;
+  max-height: 100%;
+  overflow: hidden;
+}
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.2rem 1rem;
+  margin-top: 0.7rem;
+}
+.roster i {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.4rem;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  align-items: start;
+}
+.goal {
+  margin: 0 0 1rem;
+  max-width: 75ch;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding: 3px;
+}
+.column h2 {
+  border-bottom: 2px solid var(--line);
+  padding-bottom: 0.3rem;
+  margin-bottom: 0.6rem;
+}
+
+/* Each villager hangs a banner: a coloured strip with a swallowtail cut. */
+.task {
+  --banner: #66756d;
+  position: relative;
+  background: var(--paper);
+  margin-bottom: 0.7rem;
+  padding: 1.05rem 0.7rem 0.6rem;
+  border: 1px solid var(--line);
+}
+.task::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0.7rem;
+  width: 1.3rem;
+  height: 1rem;
+  background: var(--banner);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 65%, 0 100%);
+}
+.task[data-villager="Blacksmith"] { --banner: #b5472b; }
+.task[data-villager="Farmer"] { --banner: #6f8f2a; }
+.task[data-villager="Weaver"] { --banner: #8b4a9c; }
+.task[data-villager="Librarian"] { --banner: #2f6f9f; }
+.task[data-villager="Guard"] { --banner: #4a5568; }
+.task[data-villager="Judge"] { --banner: #7a1f3d; }
+.task[data-villager="Merchant"] { --banner: #b98a14; }
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+summary > span {
+  display: block;
+}
+.title {
+  font-weight: 600;
+}
+.who,
+.note {
+  color: var(--faded);
+  font-size: 0.87rem;
+}
+.risk {
+  color: var(--warn);
+  font-size: 0.87rem;
+  font-weight: 600;
+}
+details p {
+  margin: 0.6rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.report {
+  border-top: 1px solid var(--line);
+  margin-top: 0.6rem;
+  padding-top: 0.1rem;
+}
+.report > strong {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+aside {
+  position: sticky;
+  top: 1.25rem;
+  max-height: calc(100vh - 2.5rem);
+  overflow-y: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 0.8rem 0.9rem;
+}
+aside li {
+  display: grid;
+  grid-template-columns: 5.2rem 1fr;
+  gap: 0.5rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+aside time {
+  color: var(--faded);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+aside b {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--slate);
+}
+
+@media (max-width: 40rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .column:has(ul:empty) {
+    display: none;
+  }
+}
+
+@media (max-width: 70rem) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  aside {
+    position: static;
+    max-height: 28rem;
+  }
+}
