@@ -50,6 +50,7 @@ class Plan(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     goal: Mapped[str]
     workspace: Mapped[str]
+    base_branch: Mapped[str | None]  # approved work is merged here
     approved_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

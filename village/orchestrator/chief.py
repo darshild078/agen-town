@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from village.agents.config import READ_ONLY, AgentConfig, latest_agent
 from village.agents.runner import Outcome, Runner, RunResult
 from village.core.models import Agent, Event, Plan, Task
+from village.tools.git import current_branch
 
 MAX_TASKS = 8
 ATTEMPTS = 2
@@ -92,6 +93,7 @@ Rules:
 
 
 async def create_plan(session: Session, goal: str, workspace: Path, runner: Runner) -> Plan:
+    base_branch = current_branch(workspace)  # fails before any Claude usage
     chief = latest_agent(session, "Chief")
     # Whatever the database says, planning never writes.
     config = replace(AgentConfig.from_dict(chief.config), tools=READ_ONLY)
@@ -122,7 +124,7 @@ async def create_plan(session: Session, goal: str, workspace: Path, runner: Runn
     else:
         raise RuntimeError(f"the Chief gave no valid plan: {error}")
 
-    plan = Plan(goal=goal, workspace=str(workspace))
+    plan = Plan(goal=goal, workspace=str(workspace), base_branch=base_branch)
     created = {
         t["key"]: Task(title=t["title"][:120], brief=t["brief"], agent_id=agents[t["agent"]].id, plan=plan)
         for t in proposed

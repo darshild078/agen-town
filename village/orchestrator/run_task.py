@@ -44,6 +44,24 @@ def build_prompt(session: Session, task: Task, agent: Agent) -> tuple[str, str |
             "Your previous attempt failed these tests. Your changes are still in the files.\n"
             + failed_tests.payload["output"]
         )
+    findings = session.scalars(
+        select(Message)
+        .where(Message.task_id == task.id, Message.type == "review_findings", Message.status == "pending")
+        .order_by(Message.id)
+    ).all()
+    if findings:
+        parts.append(
+            "Your work was sent back. It is still committed in the files; fix what the review says.\n"
+            + "\n".join(f"{m.sender}: {m.body}" for m in findings)
+        )
+    merge_failed = session.scalars(
+        select(Event).where(Event.task_id == task.id, Event.type == "MERGE_FAILED").order_by(Event.id.desc())
+    ).first()
+    if merge_failed:
+        parts.append(
+            "Your earlier work could not be merged, so you start again on the current code. The problem was:\n"
+            + merge_failed.payload["reason"]
+        )
     if task.plan:
         others = sorted(set(session.scalars(select(Agent.name))) - {agent.name, "Chief"})
         parts.append(
@@ -118,6 +136,12 @@ async def run_task(
         run.finished_at = datetime.now(UTC)
         if answer and result.outcome != Outcome.RATE_LIMITED:
             answer.status = "delivered"
+        if status == S.IN_REVIEW:
+            # Delivered only once the rework succeeded, so a retry still sees them.
+            for message in session.scalars(
+                select(Message).where(Message.task_id == task.id, Message.type == "review_findings")
+            ):
+                message.status = "delivered"
         record("RUN_FINISHED", {"outcome": result.outcome, "text": summary[:2000], "resets_at": result.resets_at})
         transition(task, status)
         session.commit()

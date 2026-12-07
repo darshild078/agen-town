@@ -27,6 +27,9 @@ def docker_args(workdir: Path, name: str) -> list[str]:
 
 
 def run_tests(workdir: Path, timeout: int = TIMEOUT_SECONDS) -> tuple[bool, str]:
+    # A stopped Docker must not look like failing tests.
+    if subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True).returncode:
+        raise RuntimeError(f"Docker is not running or the {IMAGE} image is not built")
     name = f"village-{uuid.uuid4().hex[:12]}"
     try:
         done = subprocess.run(

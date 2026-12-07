@@ -1,11 +1,13 @@
-"""The owner's controls until the dashboard exists.
+"""The owner's controls. The dashboard only reads.
 
 uv run python -m village.cli plan <git workspace> "<goal>"
 uv run python -m village.cli approve-plan <plan id>
 uv run python -m village.cli run <plan id>
 uv run python -m village.cli status <plan id>
-uv run python -m village.cli approve <task id>      (accept the work of a task in review)
+uv run python -m village.cli approve <task id>           (merge the work of a task in review)
+uv run python -m village.cli reject <task id> "<why>"    (send it back to be fixed)
 uv run python -m village.cli retry <task id>
+uv run python -m village.cli cancel <task id>            (also cancels the tasks depending on it)
 """
 
 import argparse
@@ -23,8 +25,22 @@ from village.core.models import Agent, Event, Plan, Task
 from village.core.models import TaskStatus as S
 from village.core.state import IllegalTransition, transition
 from village.orchestrator.chief import create_plan
-from village.orchestrator.dispatcher import approve_plan, approve_task, plan_tasks, run_plan
+from village.orchestrator.dispatcher import (
+    approve_plan,
+    approve_task,
+    cancel_task,
+    plan_tasks,
+    reject_task,
+    run_plan,
+)
 from village.tools.git import is_dirty
+
+
+def latest(session: Session, task: Task, type: str) -> dict | None:
+    event = session.scalars(
+        select(Event).where(Event.task_id == task.id, Event.type == type).order_by(Event.id.desc())
+    ).first()
+    return event.payload if event else None
 
 
 def show(session: Session, plan: Plan) -> None:
@@ -34,15 +50,20 @@ def show(session: Session, plan: Plan) -> None:
         print(f"  task {task.id} [{task.status}] {session.get(Agent, task.agent_id).name}: {task.title}{needs}")
         if not plan.approved_at:
             print(f"      {task.brief}")
-        if task.status in (S.IN_REVIEW, S.FAILED):
-            events = session.scalars(
-                select(Event)
-                .where(Event.task_id == task.id, Event.type.in_(["RUN_FINISHED", "CHANGES_COMMITTED"]))
-                .order_by(Event.id.desc())
-                .limit(2)
-            )
-            for event in events:
-                print(f"      {event.payload.get('commit') or event.payload.get('text', '')[:600]}")
+        if task.status not in (S.IN_REVIEW, S.FAILED):
+            continue
+        if finished := latest(session, task, "RUN_FINISHED"):
+            print(f"      {finished['text'][:600]}")
+        if committed := latest(session, task, "CHANGES_COMMITTED"):
+            print(f"      commit {committed['commit']}")
+        if review := latest(session, task, "REVIEW_COMPLETED"):
+            print(f"      review: {review['verdict'].upper()}")
+            for name, findings in review["findings"].items():
+                print(f"        {name}: {findings[:600]}")
+            if review["risks"]:
+                print(f"      CHECK CAREFULLY: {', '.join(review['risks'])}")
+        elif committed:
+            print("      not reviewed yet")
 
 
 def find(session: Session, model, key: int):
@@ -58,8 +79,11 @@ async def main() -> None:
     planning = commands.add_parser("plan")
     planning.add_argument("workspace", type=Path)
     planning.add_argument("goal")
-    for name in ("approve-plan", "run", "status", "approve", "retry"):
-        commands.add_parser(name).add_argument("id", type=int)
+    for name in ("approve-plan", "run", "status", "approve", "reject", "retry", "cancel"):
+        command = commands.add_parser(name)
+        command.add_argument("id", type=int)
+        if name == "reject":
+            command.add_argument("reason")
     args = parser.parse_args()
     # Windows consoles default to a code page that cannot print everything a model writes.
     sys.stdout.reconfigure(errors="replace")
@@ -86,12 +110,18 @@ async def main() -> None:
             try:
                 if args.command == "approve":
                     approve_task(session, task)
+                    if task.status == S.FAILED:
+                        print("the merge failed; retry the task to redo it on the current code")
+                elif args.command == "reject":
+                    reject_task(session, task, args.reason)
+                elif args.command == "cancel":
+                    print(f"cancelled tasks {[t.id for t in cancel_task(session, task)]}")
                 elif task.status == S.FAILED:
                     transition(task, S.READY)
                     session.commit()
                 else:
                     raise SystemExit(f"only a failed task can be retried, this one is {task.status}")
-            except IllegalTransition as refused:
+            except (IllegalTransition, ValueError, RuntimeError) as refused:
                 raise SystemExit(str(refused)) from refused
             print(f"task {task.id} is now {task.status}")
 
