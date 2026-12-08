@@ -1,7 +1,13 @@
-import { useState } from "react";
-import { type Task, useVillage } from "./data";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { AgentOutput, AgentStrip } from "./Agents";
+import { GoalForm, JobBar } from "./Control";
+import { useVillage } from "./data";
 import { describe } from "./describe";
-import { Village } from "./village/Village";
+import { TokenMeter } from "./Meter";
+import { NeedsYou, PlanHeader, TaskCard } from "./Owner";
+
+// The 3D village pulls in Three.js, so it loads on its own, after the task board.
+const Village = lazy(() => import("./village/Village").then((m) => ({ default: m.Village })));
 
 const COLUMNS: [string, string[]][] = [
   ["Waiting", ["pending", "ready"]],
@@ -11,73 +17,31 @@ const COLUMNS: [string, string[]][] = [
   ["Stopped", ["failed", "cancelled"]],
 ];
 
-function TaskCard({ task }: { task: Task }) {
-  return (
-    <li className="task" data-villager={task.agent}>
-      <details>
-        <summary>
-          <span className="title">{task.title}</span>
-          <span className="who">
-            {task.agent}, task {task.id}
-          </span>
-          {task.status !== "done" && task.status !== "pending" && (
-            <span className="note">{task.status.replace("_", " ")}</span>
-          )}
-          {task.status === "pending" && task.depends_on.length > 0 && (
-            <span className="note">after task {task.depends_on.join(" and ")}</span>
-          )}
-          {task.risks.length > 0 && task.status !== "done" && (
-            <span className="risk">Check carefully: {task.risks.join(", ")}</span>
-          )}
-        </summary>
-        <p>{task.brief}</p>
-        {task.summary && <p className="report">{task.summary}</p>}
-        {task.review && (
-          <div className="report">
-            <strong>{task.review.verdict === "pass" ? "Review passed" : "Review asked for changes"}</strong>
-            {Object.entries(task.review.findings).map(([reviewer, findings]) => (
-              <p key={reviewer}>
-                {reviewer}: {findings}
-              </p>
-            ))}
-          </div>
-        )}
-        {task.commit && <p>Commit {task.commit.slice(0, 10)}</p>}
-        {task.retries > 0 && <p>Tried again {task.retries === 1 ? "once" : `${task.retries} times`}</p>}
-        {task.status === "in_review" && (
-          <p>
-            Accept it with <code>uv run python -m village.cli approve {task.id}</code>
-          </p>
-        )}
-        {task.status === "failed" && (
-          <p>
-            Try again with <code>uv run python -m village.cli retry {task.id}</code>
-          </p>
-        )}
-      </details>
-    </li>
-  );
-}
-
 export function App() {
-  const { events, plans, loaded, connected } = useVillage();
+  const { events, plans, loaded, connected, job, agents, meter } = useVillage();
   const [chosen, setChosen] = useState<number | null>(null);
-  const [view, setView] = useState<"village" | "board">("village");
+  const [view, setView] = useState<"village" | "board">(() =>
+    localStorage.getItem("village.view") === "board" ? "board" : "village",
+  );
+  useEffect(() => localStorage.setItem("village.view", view), [view]);
+  const [agent, setAgent] = useState<string | null>(null);
   const plan = plans.find((p) => p.id === chosen) ?? plans[0];
   const titles = new Map(plans.flatMap((p) => p.tasks.map((t) => [t.id, t.title] as const)));
+  const close = useCallback(() => setAgent(null), []);
+  const busy = job.current !== null;
 
   return (
     <>
       <header>
-        <h1>Project Village</h1>
+        <h1>AGENTOWN</h1>
         <nav>
-          {(["village", "board"] as const).map((name) => (
+          {(["board", "village"] as const).map((name) => (
             <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>
               {name === "village" ? "Village" : "Task board"}
             </button>
           ))}
         </nav>
-        {view === "board" && plans.length > 0 && (
+        {plans.length > 0 && (
           <label>
             Goal
             <select value={plan.id} onChange={(e) => setChosen(Number(e.target.value))}>
@@ -89,77 +53,83 @@ export function App() {
             </select>
           </label>
         )}
+        {meter && <TokenMeter meter={meter} />}
         <p role="status" className={connected ? "live" : "offline"}>
           {connected ? "Live" : "Cannot reach the village. Retrying."}
         </p>
       </header>
+      <AgentStrip agents={agents} open={setAgent} />
+      <JobBar current={job.current} last={job.last} />
 
-      <main>
-        {/* Hidden, not removed, so villagers keep their places while you read the board. */}
-        <section aria-label="Village" hidden={view !== "village"}>
-          <Village events={events} plans={loaded ? plans : null} />
-        </section>
-        <section aria-label="Task board" className="board" hidden={view !== "board"}>
-          {!plan ? (
-            <p className="empty">
-              No goals yet. Give the Chief one with <code>uv run python -m village.cli plan</code>.
-            </p>
-          ) : (
-            <>
-              <p className="goal">
-                {plan.goal}
-                {!plan.approved && (
-                  <strong>
-                    {" "}
-                    Waiting for your approval: <code>uv run python -m village.cli approve-plan {plan.id}</code>
-                  </strong>
-                )}
-              </p>
-              {plan.usage.runs > 0 && (
-                <p className="usage">
-                  {plan.usage.runs} Claude run{plan.usage.runs === 1 ? "" : "s"},{" "}
-                  {plan.usage.output_tokens.toLocaleString()} output tokens, about ${plan.usage.cost_usd.toFixed(2)} at
-                  API prices. Your Pro plan is not billed this.
-                </p>
-              )}
-              <div className="columns">
-                {COLUMNS.map(([name, statuses]) => {
-                  const tasks = plan.tasks.filter((t) => statuses.includes(t.status));
-                  return (
-                    <div key={name} className="column">
-                      <h2>
-                        {name} <span>{tasks.length}</span>
-                      </h2>
-                      <ul>
-                        {tasks.map((task) => (
-                          <TaskCard key={task.id} task={task} />
-                        ))}
-                      </ul>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
+      <main className={agent ? "with-output" : ""}>
+        <div className="work">
+          {/* Hidden, not removed, so villagers keep their places while you read the board. */}
+          <section aria-label="Village" hidden={view !== "village"}>
+            <Suspense fallback={<p>Loading the village…</p>}>
+              <Village events={events} plans={loaded ? plans : null} onPick={setAgent} />
+            </Suspense>
+            <NeedsYou plans={plans} busy={busy} runningPlan={job.current?.plan_id ?? null} open={setAgent} />
 
-        <aside aria-label="Activity">
-          <h2>Activity</h2>
-          {events.length === 0 && <p className="empty">Nothing has happened yet.</p>}
-          <ol reversed>
-            {[...events].reverse().map((event) => (
-              <li key={event.id}>
-                <time dateTime={event.at}>{new Date(event.at).toLocaleTimeString()}</time>
-                <span>
-                  {event.task_id !== null && (
-                    <b>{titles.get(event.task_id) ?? `Task ${event.task_id}`}</b>
-                  )}
-                  {describe(event)}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </aside>
+          </section>
+          <section aria-label="Task board" className="board" hidden={view !== "board"}>
+            <GoalForm busy={busy} />
+            {plan && (
+              <>
+                <PlanHeader plan={plan} running={busy && job.current?.plan_id === plan.id} />
+                <div className="columns">
+                  {COLUMNS.map(([name, statuses]) => {
+                    const tasks = plan.tasks.filter((t) => statuses.includes(t.status));
+                    return (
+                      <div key={name} className="column">
+                        <h2>
+                          {name} <span>{tasks.length}</span>
+                        </h2>
+                        <ul>
+                          {tasks.map((task) => (
+                            <TaskCard key={task.id} task={task} busy={busy} open={setAgent} />
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+
+        {agent ? (
+          <AgentOutput
+            name={agent}
+            info={agents.find((a) => a.name === agent)}
+            events={events}
+            plans={plans}
+            busy={busy}
+            runningPlan={job.current?.plan_id ?? null}
+            close={close}
+          />
+        ) : (
+          <aside aria-label="Activity">
+            <h2>Activity</h2>
+            {events.length === 0 && <p className="empty">Nothing has happened yet.</p>}
+            <ol reversed>
+              {[...events].reverse().map((event) => (
+                <li key={event.id}>
+                  <time dateTime={event.at}>{new Date(event.at).toLocaleTimeString()}</time>
+                  <span>
+                    {event.task_id !== null && <b>{titles.get(event.task_id) ?? `Task ${event.task_id}`}</b>}
+                    {event.agent ? (
+                      <button type="button" className="link who-link" onClick={() => setAgent(event.agent)}>
+                        {event.agent}
+                      </button>
+                    ) : null}
+                    {describe(event)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </aside>
+        )}
       </main>
     </>
   );

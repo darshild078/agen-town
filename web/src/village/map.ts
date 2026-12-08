@@ -36,6 +36,16 @@ for (const b of BUILDINGS)
   for (let x = b.x; x < b.x + b.w; x++) for (let y = b.y; y < b.y + b.h; y++) walls.add(key([x, y]));
 for (const v of Object.values(VILLAGERS)) walls.add(key([v.home, HOME_ROW]));
 
+/** Places for time off. Decoration only. */
+export const BENCHES: Tile[] = [[8, 4], [10, 4], [10, 7], [4, 7]];
+export const WELL: Tile = [13, 7];
+export const WATER_SPOT: Tile = [14, 7];
+/** Where two can stand and talk: the first faces right, the second left. */
+export const CHAT_SPOTS: [Tile, Tile][] = [[[6, 7], [7, 7]], [[11, 4], [12, 4]], [[4, 10], [5, 10]]];
+walls.add(key(WELL));
+
+export const isRoad = ([x, y]: Tile) => y === 3 || y === 8 || (x === 9 && y > 3 && y < 8);
+
 export const isOpen = ([x, y]: Tile) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !walls.has(key([x, y]));
 
 /** The tile in front of a building, or of a villager's house for "home:Name". */
@@ -45,19 +55,23 @@ export function door(place: string): Tile {
   return [b.x + Math.floor(b.w / 2), b.y + b.h];
 }
 
-/** Shortest walk by breadth-first search, without the starting tile. */
+/** The walk, without the starting tile. Roads are quicker than grass, so people keep to them. */
 export function findPath(from: Tile, to: Tile): Tile[] {
   const cameFrom = new Map<string, Tile | null>([[key(from), null]]);
-  const queue: Tile[] = [from];
-  while (queue.length) {
-    const tile = queue.shift()!;
+  const cost = new Map<string, number>([[key(from), 0]]);
+  const frontier: Tile[] = [from];
+  while (frontier.length) {
+    // shortcut: a sorted array instead of a heap, fine for a map of 216 tiles.
+    frontier.sort((a, b) => cost.get(key(a))! - cost.get(key(b))!);
+    const tile = frontier.shift()!;
     if (key(tile) === key(to)) break;
     const [x, y] = tile;
     for (const next of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as Tile[]) {
-      if (isOpen(next) && !cameFrom.has(key(next))) {
-        cameFrom.set(key(next), tile);
-        queue.push(next);
-      }
+      const total = cost.get(key(tile))! + (isRoad(next) ? 1 : 1.7);
+      if (!isOpen(next) || total >= (cost.get(key(next)) ?? Infinity)) continue;
+      cost.set(key(next), total);
+      cameFrom.set(key(next), tile);
+      frontier.push(next);
     }
   }
   const path: Tile[] = [];

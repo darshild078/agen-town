@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { type AgentInfo, get, type Job } from "./api";
 
 export type Task = {
   id: number;
@@ -13,17 +14,27 @@ export type Task = {
   commit: string | null;
   review: { verdict: string; findings: Record<string, string> } | null;
   risks: string[];
+  merge_problem: string | null;
+  outcome: string | null;
+  ignored: string[];
+  tests: { passed: boolean; output: string } | null;
+  usage: Record<string, Usage>;
 };
+export type Usage = { runs: number; input_tokens: number; cached_tokens: number; output_tokens: number; cost_usd: number };
+export type Meter = { total: Usage; day: Usage; agents: Record<string, Usage> };
 export type Plan = {
   id: number;
   goal: string;
+  workspace: string;
+  base_branch: string | null;
   approved: boolean;
-  usage: { runs: number; output_tokens: number; cost_usd: number };
+  usage: Usage;
   tasks: Task[];
 };
 export type VillageEvent = {
   id: number;
   task_id: number | null;
+  agent: string | null;
   type: string;
   payload: Record<string, any>;
   at: string;
@@ -65,14 +76,18 @@ export function useVillage() {
   }, []);
 
   const newest = events.length ? events[events.length - 1].id : 0;
+  const [job, setJob] = useState<{ current: Job | null; last: Job | null }>({ current: null, last: null });
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [meter, setMeter] = useState<Meter | null>(null);
   useEffect(() => {
     const abort = new AbortController();
-    fetch("/api/plans", { signal: abort.signal })
-      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-      .then(setPlans)
-      .catch(() => {}); // the connection notice already says the village is unreachable
+    // Failures are ignored: the connection notice already says the village is unreachable.
+    get<Plan[]>("/api/plans", abort.signal).then(setPlans).catch(() => {});
+    get<typeof job>("/api/job", abort.signal).then(setJob).catch(() => {});
+    get<AgentInfo[]>("/api/agents", abort.signal).then(setAgents).catch(() => {});
+    get<Meter>("/api/usage", abort.signal).then(setMeter).catch(() => {});
     return () => abort.abort();
   }, [newest, connected]);
 
-  return { events, plans: plans ?? [], loaded: plans !== null, connected };
+  return { events, plans: plans ?? [], loaded: plans !== null, connected, job, agents, meter };
 }

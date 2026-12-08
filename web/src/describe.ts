@@ -47,6 +47,12 @@ export function describe({ type, payload: p }: VillageEvent): string {
       return `Review started by ${p.reviewers.join(" and ")}`;
     case "REVIEW_COMPLETED":
       return p.verdict === "pass" ? "Review passed" : "Review asked for changes";
+    case "REVIEW_VERDICT":
+      return p.verdict === "pass" ? "passed the change" : `asked for changes: ${short(p.findings)}`;
+    case "JOB_STARTED":
+      return p.kind === "plan" ? "Planning started" : `Plan ${p.plan_id} started running`;
+    case "JOB_FINISHED":
+      return `${p.kind === "plan" ? "Planning" : `Plan ${p.plan_id}`} ${p.ok ? "finished" : "stopped"}: ${short(p.message)}`;
     case "REVIEW_FAILED":
       return `The ${p.reviewer}'s review did not finish`;
     case "APPROVAL_REQUIRED":
@@ -56,9 +62,9 @@ export function describe({ type, payload: p }: VillageEvent): string {
     case "MESSAGE_REPLIED":
       return `${p.from} answered ${p.to}: ${short(p.body)}`;
     case "MERGE_COMPLETED":
-      return `Merged into ${p.into}`;
+      return `Changes added to ${p.into}, not committed${p.not_copied?.length ? `; your own copies were kept: ${p.not_copied.join(", ")}` : ""}`;
     case "MERGE_FAILED":
-      return "The merge failed";
+      return "The changes could not be added";
     case "TASK_BLOCKED":
       return `Blocked: ${short(p.reason)}`;
     case "TASK_COMPLETED":

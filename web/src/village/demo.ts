@@ -3,7 +3,7 @@ import type { VillageEvent } from "../data";
 
 const story: [string, number | null, Record<string, any>][] = [
   ["PLAN_REQUESTED", null, { goal: "Add password login to the shop" }],
-  ["PLAN_CREATED", null, { plan_id: 1, tasks: 2 }],
+  ["PLAN_CREATED", null, { plan_id: 1, tasks: 2, agents: ["Farmer", "Weaver"] }],
   ["TASK_ASSIGNED", 1, { agent: "Farmer", brief: "Create the users table with a migration" }],
   ["TASK_ASSIGNED", 2, { agent: "Weaver", brief: "Build the login form" }],
   ["AGENT_REPLY", 1, { text: "I'll sow the table and its migration." }],
@@ -33,6 +33,7 @@ export const demoEvents: VillageEvent[] = story.map(([type, task_id, payload], i
   id: index + 1,
   type,
   task_id,
+  agent: null,
   payload,
   at: "",
 }));
