@@ -1,8 +1,8 @@
-# Project Village
+# AGENTOWN
 
 A multi-agent coding system that runs on your own machine. A **Chief** agent splits a goal into a graph of
 tasks, specialist agents carry them out in separate Git worktrees, a reviewer reads every change, and nothing
-is merged until you approve it. A small village shows what is really happening: each villager is an agent, and
+reaches your files until you approve it, and approved work arrives as ordinary uncommitted changes. A small village shows what is really happening: each villager is an agent, and
 every walk and speech bubble comes from a saved event.
 
 ![The village while the demo story plays](docs/village.png)
@@ -18,7 +18,7 @@ flowchart LR
     Worker -->|tests in Docker| Commit[Backend commits]
     Commit --> Review[Judge reviews<br/>Guard for security changes]
     Review -->|changes needed, once| Dispatcher
-    Review -->|you approve| Merge[Merge into your branch]
+    Review -->|you approve| Merge[Write the changes into your folder, uncommitted]
 
     Dispatcher -.-> Events[(SQLite events)]
     Worker -.-> Events
@@ -53,11 +53,20 @@ stateDiagram-v2
     in_review --> approved: you
     in_review --> rejected
     rejected --> ready: rework
-    approved --> done: merged
-    approved --> failed: merge failed
+    approved --> done: changes written to your folder
+    approved --> failed: could not be combined
     failed --> ready: retry
     done --> [*]
 ```
+
+### Skills and tokens
+
+A villager can be given the text of a skill installed in your Claude folder: `ponytail` for the builders,
+`ponytail` and the `impeccable` quality checklist for the Weaver, `ponytail-audit` for the Librarian and Guard, and
+`ponytail-review` for every code review. Plugins themselves stay off in agent runs, and a skill that is not installed
+is skipped and marked in the villager's window. Villagers also read the project's own rule files, which win over any
+skill. A failed test, a review finding or your rejection resumes the same session instead of reading the code again.
+The dashboard header shows everything used so far.
 
 ## Design decisions
 
