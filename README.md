@@ -100,14 +100,26 @@ npm run build
 ## Use
 
 Start the dashboard, then open http://127.0.0.1:8000. **Play demo** shows a scripted story without running
-any agent.
+any agent. Villagers work indoors: click a building to go in and see who is there, with their file changes beside them as they work. A villager whose work needs you waits outside the Town Hall; click them to review it and approve.
 
 ```sh
 uv run uvicorn village.api.app:app
 ```
 
-Give the village a goal in a clean Git repository. The project must be Python with pytest tests: that is all
-the sandbox can run.
+Everything can be done there:
+
+- **New goal** picks a project folder (a clean Git repository, or a folder holding several) and sends the goal
+  to the Chief.
+- **Needs you** counts what is waiting for you: plans to approve, changes to review, failed tasks. The bell turns
+  on desktop notifications for it.
+- **See the changes** shows a task's diff file by file, with Approve and Send back underneath. Approving writes
+  the files into your folder; it never commits there.
+- The line over the village shows how far the goal has got. **Goals** lists earlier ones.
+- Click a villager, in the village or in the bar below it, to follow them and read their output.
+
+The sandbox runs Python tests with pytest, and type checks and builds a frontend that has those scripts.
+
+The same from the command line:
 
 ```sh
 uv run python -m village.cli plan <repository> "<goal>"
@@ -153,18 +165,22 @@ village/core          models, state machine, events, usage
 village/agents        agent configuration, runner interface, Claude Code runner
 village/orchestrator  planner, dispatcher, messages, review
 village/tools         Git worktrees, Docker sandbox
-village/api           read-only API and event stream
+village/api           API for the dashboard and the event stream
 web                   task board and village (React)
 ```
 
 ## Limits
 
 - One user, local only. There are no accounts, so do not expose the server.
-- The dashboard cannot change anything; you control the village from the command line.
-- Run one `village.cli run` at a time.
-- The sandbox has the Python standard library and pytest, not your project's own dependencies.
+- Plans run one at a time, whether started from the dashboard or the command line.
+- The sandbox installs dependencies from your committed `requirements.txt`, `pyproject.toml` or lock file.
+  Lint and JavaScript tests are not run, and only a `package.json` at a repository's root counts.
 - Usage limit handling is tested with a fake runner but has not been seen in a real run.
 
 ## Licence
 
 [MIT](LICENSE)
+
+The buildings, trees and street things in the village are from Kenney's
+[Fantasy Town Kit](https://kenney.nl/assets/fantasy-town-kit) and [Nature Kit](https://kenney.nl/assets/nature-kit)
+(CC0), repainted at load time. Their licence files are in `web/public/models`.

@@ -38,7 +38,7 @@ function stroll(w: Wanderer, dt: number): number {
     const there: Tile =
       Math.random() < 0.25
         ? BENCHES[Math.floor(Math.random() * BENCHES.length)]
-        : [Math.floor(between(0, COLS)), Math.random() < 0.5 ? 3 : 8];
+        : [Math.floor(between(0, COLS)), Math.random() < 0.5 ? 3 : 12];
     if (isOpen(there)) w.route = findPath(w.tile, there);
     w.pause = between(3, 11);
   }
@@ -93,11 +93,11 @@ export function townLife(land: THREE.Group) {
     const p = makePerson("Townsfolk", look);
     p.root.scale.setScalar(1.12); // a head shorter than the villagers
     land.add(p.root);
-    return { p, w: wanderer([[2, 3], [15, 8], [9, 5], [6, 8]][i] as Tile, between(0.5, 0.75)) };
+    return { p, w: wanderer([[2, 3], [12, 7], [9, 5], [6, 8]][i] as Tile, between(0.5, 0.75)) };
   });
 
   // Two small flocks, each keeping to its own patch of grass.
-  const hens = [[15.6, 11.1], [16.3, 11.4], [15.9, 10.7], [13.6, 2.4], [14.3, 2.5]].map(([x, y], i) => {
+  const hens = [[16.2, 5.1], [16.6, 5.5], [15.8, 5.4], [5.9, 12.9], [6.4, 13.3]].map(([x, y], i) => {
     const c = chicken(i % 2 ? "#f4f0e6" : "#c98a4b");
     const home = world(x, y);
     land.add(c.g);
@@ -105,7 +105,7 @@ export function townLife(land: THREE.Group) {
     return { ...c, home, s: spotAt(...home), goal: home, pause: between(0, 3) };
   });
 
-  const hound = { ...dog(), w: wanderer([8, 8], 1.1) };
+  const hound = { ...dog(), w: wanderer([8, 9], 1.1) };
   hound.g.position.set(hound.w.s.x, 0, hound.w.s.z);
   land.add(hound.g);
 

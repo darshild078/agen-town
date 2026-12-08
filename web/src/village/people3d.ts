@@ -267,7 +267,7 @@ export type Motion = {
 };
 
 const ease = (k: number) => k * k * (3 - 2 * k);
-const OFF = ["sleeping", "roaming", "resting", "sweeping", "watering", "chatting", "meeting", "briefing"];
+const OFF = ["sleeping", "roaming", "resting", "sweeping", "watering", "chatting", "meeting", "briefing", "waiting"];
 
 /** Set every joint for this frame. Returns true when a hammer blow lands. */
 export function pose(p: Person, m: Motion): boolean {

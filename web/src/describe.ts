@@ -37,6 +37,8 @@ export function describe({ type, payload: p }: VillageEvent): string {
       return `${TOOL_VERB[p.tool] ?? p.tool} ${fileName(p.target)}`;
     case "TOOL_DENIED":
       return `Refused: ${p.tool}`;
+    case "TESTS_STARTED":
+      return "Running the tests";
     case "TESTS_RUN":
       return p.passed ? "Tests passed" : "Tests failed";
     case "CHANGES_COMMITTED":
@@ -72,4 +74,21 @@ export function describe({ type, payload: p }: VillageEvent): string {
     default:
       return type.toLowerCase().replaceAll("_", " ");
   }
+}
+
+/** The whole of a note that `describe` had to shorten, or nothing. */
+export function detail({ type, payload: p }: VillageEvent): string | null {
+  const full: Record<string, unknown> = {
+    PLAN_REQUESTED: p.goal,
+    PLAN_REJECTED: p.error,
+    PLAN_FAILED: p.text,
+    AGENT_REPLY: p.text,
+    REVIEW_VERDICT: p.findings,
+    JOB_FINISHED: p.message,
+    MESSAGE_SENT: p.body,
+    MESSAGE_REPLIED: p.body,
+    TASK_BLOCKED: p.reason,
+  };
+  const text = String(full[type] ?? "");
+  return text.includes("\n") || text.length > 100 ? text : null;
 }

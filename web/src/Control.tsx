@@ -4,7 +4,7 @@ import { act, type FolderInfo, get, type Job } from "./api";
 
 const LAST_FOLDER = "village.folder";
 
-export function GoalForm({ busy }: { busy: boolean }) {
+export function GoalForm({ busy, sent }: { busy: boolean; sent?: () => void }) {
   const [path, setPath] = useState(() => localStorage.getItem(LAST_FOLDER) ?? "");
   const [goal, setGoal] = useState("");
   const [folder, setFolder] = useState<FolderInfo | null>(null);
@@ -54,6 +54,7 @@ export function GoalForm({ busy }: { busy: boolean }) {
       localStorage.setItem(LAST_FOLDER, path);
       setGoal("");
       setError("");
+      sent?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -64,7 +65,6 @@ export function GoalForm({ busy }: { busy: boolean }) {
   const ready = folder && !folder.problem && goal.trim() && !busy && !sending;
   return (
     <form className="goal-form" onSubmit={submit}>
-      <h2>New goal</h2>
       <div className="field">
         <label htmlFor="folder">Project folder</label>
         <div className="row">

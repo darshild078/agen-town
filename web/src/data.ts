@@ -6,6 +6,7 @@ export type Task = {
   title: string;
   brief: string;
   status: string;
+  phase: "testing" | "reviewing" | null;
   retries: number;
   agent: string | null;
   profession: string | null;
@@ -28,6 +29,7 @@ export type Plan = {
   workspace: string;
   base_branch: string | null;
   approved: boolean;
+  created: string;
   usage: Usage;
   tasks: Task[];
 };

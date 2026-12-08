@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { act } from "./api";
 import type { Plan, Task, Usage } from "./data";
+import { needsYou } from "./plans";
 
 /** A button that runs one owner action and shows why the engine refused it. */
 export function useAction() {
@@ -136,11 +137,13 @@ export function TaskCard({
   task,
   busy,
   open,
+  review,
   compact,
 }: {
   task: Task;
   busy: boolean;
   open?: (name: string) => void;
+  review?: (task: number) => void;
   compact?: boolean; // long briefs and reports fold away, for the village
 }) {
   const fold = (title: string, text: string) =>
@@ -150,7 +153,7 @@ export function TaskCard({
         <p>{text}</p>
       </details>
     ) : (
-      <p className={title === "Report" ? "report" : undefined}>{text}</p>
+      <p className="report">{text}</p>
     );
   return (
     <li className="task" data-villager={task.agent}>
@@ -172,16 +175,13 @@ export function TaskCard({
         </summary>
         {fold("The brief", task.brief)}
         {task.summary && fold(`${task.agent}'s report`, task.summary)}
-        {task.review && (
-          <div className="report">
-            <strong>{task.review.verdict === "pass" ? "Review passed" : "Review asked for changes"}</strong>
-            {Object.entries(task.review.findings).map(([reviewer, findings]) => (
-              <p key={reviewer}>
-                {reviewer}: {findings}
-              </p>
-            ))}
-          </div>
-        )}
+        {task.review &&
+          fold(
+            task.review.verdict === "pass" ? "Review passed" : "Review asked for changes",
+            Object.entries(task.review.findings)
+              .map(([reviewer, findings]) => `${reviewer}: ${findings}`)
+              .join("\n\n"),
+          )}
         <Failure task={task} />
         {task.ignored.length > 0 && (
           <p className="problem">
@@ -193,6 +193,11 @@ export function TaskCard({
         {task.agent && open && (
           <button type="button" className="link" onClick={() => open(task.agent!)}>
             See {task.agent}'s output and changes
+          </button>
+        )}
+        {review && task.commit && (
+          <button type="button" className="see-changes" onClick={() => review(task.id)}>
+            See the changes
           </button>
         )}
         <TaskActions task={task} busy={busy} />
@@ -249,22 +254,22 @@ export function NeedsYou({
   busy,
   runningPlan,
   open,
+  review,
   only,
 }: {
   plans: Plan[];
   busy: boolean;
   runningPlan: number | null;
   open?: (name: string) => void;
+  review?: (task: number) => void;
   only?: string; // one villager's tasks
 }) {
-  const waiting = only ? [] : plans.filter((p) => !p.approved && p.tasks.some((t) => t.status === "pending"));
-  const tasks = plans.flatMap((p) =>
-    p.tasks.filter((t) => ["in_review", "failed"].includes(t.status) && (!only || t.agent === only)),
-  );
+  const all = needsYou(plans);
+  const waiting = only ? [] : all.proposals;
+  const tasks = all.tasks.filter((t) => !only || t.agent === only);
   if (!waiting.length && !tasks.length) return null;
   return (
     <section className="needs-you" aria-label="Needs your decision">
-      <h2>Needs you</h2>
       {waiting.map((plan) => (
         <div key={plan.id} className="plan-proposal">
           <PlanHeader plan={plan} running={busy && runningPlan === plan.id} />
@@ -281,7 +286,7 @@ export function NeedsYou({
       ))}
       <ul>
         {tasks.map((t) => (
-          <TaskCard key={t.id} task={t} busy={busy} open={open} compact />
+          <TaskCard key={t.id} task={t} busy={busy} open={open} review={review} compact />
         ))}
       </ul>
     </section>

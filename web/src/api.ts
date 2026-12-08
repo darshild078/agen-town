@@ -38,6 +38,7 @@ export type AgentInfo = {
   skills: { name: string; installed: boolean }[];
   working: boolean;
   task: { id: number; title: string; status: string } | null;
+  last: { type: string; payload: Record<string, any> } | null;
 };
 export type FolderInfo = { path: string; parent: string | null; folders: string[]; problem: string | null; is_git: boolean; repos: string[] };
 export type Changes = {

@@ -1,6 +1,6 @@
 // Where villagers stand and which way they turn. No Three.js here, so the tests can load it.
 import type { Actor } from "./director.ts";
-import { BENCHES, BUILDINGS, type Building, CHAT_SPOTS, COLS, door, HOME_ROW, ROWS, type Tile, VILLAGERS } from "./map.ts";
+import { BENCHES, BUILDINGS, type Building, CHAT_SPOTS, COLS, door, ROWS, type Tile, VILLAGERS } from "./map.ts";
 
 export const NEIGHBOURS = ["Chief", ...Object.keys(VILLAGERS)];
 
@@ -27,6 +27,9 @@ export function frame(b: Building) {
 }
 
 export const TOWER_DECK = 1.35;
+
+/** The middle of a villager's own room, in world units. */
+export const homeAt = (name: string): [number, number] => [VILLAGERS[name].home[0] + 0.5 - COLS / 2, VILLAGERS[name].home[1] + 0.45 - ROWS / 2];
 const FLOOR = 0.06;
 
 // Positions inside a building, measured from its middle. The furniture in workplaces.ts is built around them.
@@ -54,7 +57,7 @@ export const STATIONS: Record<string, Station[]> = {
     { at: [-0.5, 0.05], look: DUMMIES[1] },
     { at: [0.72, 0.22], look: [0.95, -0.38] },
   ],
-  watchtower: [{ at: [0, 0.05], look: [0, 1], y: TOWER_DECK }, { at: [-0.3, 0], look: [-0.3, 1], y: TOWER_DECK }],
+  watchtower: [{ at: [-0.1, 0.1], look: [0.45, -0.2] }, { at: [-0.45, 0.2], look: [-0.45, -0.5] }],
 };
 
 /** The building a villager is working in, if they are at one. */
@@ -69,7 +72,8 @@ export function anvilSpot(): [number, number] {
   return [cx + ANVIL[0], cz + ANVIL[1]];
 }
 
-export type Stand = { x: number; z: number; y?: number; face?: number; inside?: boolean };
+/** `room` is the building the villager is in: out of sight from the village, seen by going inside. */
+export type Stand = { x: number; z: number; y?: number; face?: number; room?: string };
 
 /** Where a villager heads for, which way they turn once there, and whether that is indoors. */
 export function stand(name: string, a: Actor, indoors: boolean): Stand {
@@ -81,11 +85,11 @@ export function stand(name: string, a: Actor, indoors: boolean): Stand {
 
   if (there(door("townhall"))) {
     const { cx, cz } = frame(BUILDINGS.find((b) => b.id === "townhall")!);
-    if (name === "Chief") return { x: cx + CHIEF_SEAT[0], z: cz + CHIEF_SEAT[1], y: FLOOR, face: 0 };
+    if (name === "Chief") return { x: cx + CHIEF_SEAT[0], z: cz + CHIEF_SEAT[1], y: FLOOR, face: 0, room: "townhall" };
     if (AT_TABLE.includes(a.doing)) {
       const [sx, sz] = SEATS[Object.keys(VILLAGERS).indexOf(name)];
       // Side seats face across the table, the one at the foot faces the Chief.
-      return { x: cx + sx, z: cz + sz, y: FLOOR, face: sx ? (sx < 0 ? Math.PI / 2 : -Math.PI / 2) : Math.PI };
+      return { x: cx + sx, z: cz + sz, y: FLOOR, face: sx ? (sx < 0 ? Math.PI / 2 : -Math.PI / 2) : Math.PI, room: "townhall" };
     }
   }
 
@@ -100,11 +104,13 @@ export function stand(name: string, a: Actor, indoors: boolean): Stand {
       z: cz + station.at[1],
       y: station.y ?? FLOOR,
       face: Math.atan2(station.look[0] - station.at[0], station.look[1] - station.at[1]),
+      room: work.id === "training" ? undefined : work.id, // the training ground is out in the open
     };
   }
 
   if (a.doing === "sleeping" && indoors && name in VILLAGERS && there(door(`home:${name}`))) {
-    return { x: VILLAGERS[name].home + 0.5 - COLS / 2, z: HOME_ROW + 0.8 - ROWS / 2, face: Math.PI, inside: true };
+    const [hx, hy] = homeAt(name);
+    return { x: hx, z: hy, y: FLOOR, face: 0, room: `home:${name}` };
   }
   if (a.doing === "resting" && kind === "bench" && there(BENCHES[+i])) {
     const [bx, bz] = middle(a.tile);

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node --test src/village/director.test.ts",
+    "test": "node --test src/village/director.test.ts src/village/sky.test.ts src/plans.test.ts",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {

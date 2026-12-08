@@ -1,9 +1,9 @@
 // Turns saved events into what villagers do. Display only: nothing here ever reaches the engine.
 import type { VillageEvent } from "../data";
-import { BENCHES, CHAT_SPOTS, door, findPath, isOpen, type Tile, VILLAGERS, WATER_SPOT } from "./map.ts";
+import { BENCHES, CHAT_SPOTS, door, findPath, isOpen, type Tile, VILLAGERS, WAIT_SPOTS, WATER_SPOT } from "./map.ts";
 
 export type Doing =
-  | "sleeping" | "walking" | "meeting" | "briefing" | "working" | "reviewing" | "talking"
+  | "sleeping" | "walking" | "meeting" | "briefing" | "working" | "reviewing" | "talking" | "waiting"
   | "roaming" | "resting" | "sweeping" | "watering" | "chatting";
 
 /** Time off. Nothing here may look like work on a task. */
@@ -298,6 +298,26 @@ export function fastForward(world: World): void {
     a.bubble = "";
     a.bubbleTicks = a.wait = a.pause = a.stay = 0;
   }
+}
+
+/**
+ * Those with work waiting on the owner stand outside the Town Hall until it is dealt with.
+ * Safe to call on every tick; anyone with a job still to do finishes it first.
+ */
+export function attend(world: World, waiting: string[]): void {
+  Object.keys(VILLAGERS).forEach((name, i) => {
+    const a = world.actors[name];
+    const last = [...a.queue].reverse().find((s) => "doing" in s && !s.idle);
+    const heading = last && "doing" in last ? last.doing : a.doing; // what they will be doing once they get there
+    if (!waiting.includes(name)) {
+      if (heading === "waiting") a.queue.push(...home(name));
+      return;
+    }
+    if (!OFF_DUTY.includes(heading)) return;
+    interrupt(a);
+    a.queue = a.queue.filter((s) => "say" in s); // no need to go home first
+    a.queue.push({ doing: "walking" }, { go: WAIT_SPOTS[i] }, { doing: "waiting" });
+  });
 }
 
 const isFree = (a: Actor) =>

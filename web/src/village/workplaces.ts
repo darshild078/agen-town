@@ -1,8 +1,9 @@
-// The buildings: closed houses to live in, and open-fronted workplaces so the work can be seen.
+// The rooms inside each building, seen by going in, and the two things that stand in the open:
+// the watchtower and the training ground. The outsides of the houses are in scenery.ts.
 import * as THREE from "three";
 import { box, canvasTexture, cyl, group, mesh, moves, rock, seeded } from "./kit3d";
 import type { Building } from "./map";
-import { ANVIL, DUMMIES, frame, SEATS, TABLE, TOWER_DECK } from "./motion";
+import { ANVIL, DUMMIES, frame, homeAt, SEATS, TABLE, TOWER_DECK } from "./motion";
 
 export const C = {
   grass: "#8cc265", soil: "#a8714a", soilDeep: "#7d5236", road: "#e2cc9a", roadEdge: "#c4a774",
@@ -15,7 +16,7 @@ export type Place = { glow: THREE.MeshStandardMaterial; smoke?: THREE.Vector3; d
 export const glowMaterial = (color = "#ffc46b") =>
   new THREE.MeshStandardMaterial({ color: "#3d4a5c", emissive: color, emissiveIntensity: 0.05, roughness: 0.3, flatShading: true });
 
-function signboard(text: string, maxWidth: number, maxHeight = 0.3) {
+export function signboard(text: string, maxWidth: number, maxHeight = 0.3) {
   const tex = canvasTexture(1, 1, () => {});
   const c = tex.image as HTMLCanvasElement;
   const ctx = c.getContext("2d")!;
@@ -43,7 +44,7 @@ function signboard(text: string, maxWidth: number, maxHeight = 0.3) {
 }
 
 let shingles: THREE.CanvasTexture | null = null;
-function roofMaterial(color: string, w: number, l: number) {
+export function roofMaterial(color: string, w: number, l: number) {
   shingles ??= canvasTexture(64, 64, (ctx) => {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, 64, 64);
@@ -60,92 +61,8 @@ function roofMaterial(color: string, w: number, l: number) {
   return new THREE.MeshStandardMaterial({ color, map, roughness: 0.8, flatShading: true });
 }
 
-type HouseSpec = { w: number; d: number; wall: number; roof: string; doorX: number; label?: string; small?: boolean; glow?: string };
-
-/** A timber-framed house. Origin at the middle of its floor; the door faces +Z. */
-export function house(o: HouseSpec) {
-  const { w, d, wall } = o;
-  const k = o.small ? 0.72 : 1; // door and window size
-  const g = group();
-  const glow = glowMaterial(o.glow);
-  g.add(mesh(box(w + 0.1, 0.14, d + 0.1), C.stone, 0, 0.07, 0));
-  g.add(mesh(box(w, wall, d), C.wall, 0, wall / 2, 0));
-  for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) g.add(mesh(box(0.07, wall, 0.07), C.timber, (x * w) / 2, wall / 2, (z * d) / 2));
-  g.add(mesh(box(w + 0.05, 0.07, d + 0.05), C.timber, 0, wall - 0.035, 0));
-
-  // Roof: a gable filled in wall colour, two shingled slopes and a ridge.
-  const rh = Math.min(d * 0.46, 0.95);
-  const tri = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, rh)]);
-  const gable = new THREE.ExtrudeGeometry(tri, { depth: w, bevelEnabled: false });
-  gable.rotateY(Math.PI / 2);
-  gable.translate(-w / 2, wall, 0);
-  g.add(mesh(gable, C.gable));
-  const a = Math.atan2(rh, d / 2);
-  const slope = Math.hypot(d / 2, rh);
-  const L = slope + 0.17;
-  const roof = roofMaterial(o.roof, w, L);
-  for (const s of [1, -1]) {
-    const slab = mesh(box(w + 0.32, 0.07, L), roof);
-    slab.rotation.x = s * a;
-    const down = 0.085; // the eave hangs past the wall
-    slab.position.set(0, wall + rh / 2 + 0.035 * Math.cos(a) - down * Math.sin(a), s * (d / 4 + 0.035 * Math.sin(a) + down * Math.cos(a)));
-    g.add(slab);
-  }
-  g.add(mesh(box(w + 0.36, 0.07, 0.12), new THREE.Color(o.roof).multiplyScalar(0.7).getStyle(), 0, wall + rh + 0.03, 0));
-
-  // Door, step, windows, flower boxes.
-  const front = d / 2;
-  g.add(mesh(box(0.36 * k, 0.6 * k, 0.04), C.timber, o.doorX, 0.14 + 0.3 * k, front + 0.01));
-  g.add(mesh(box(0.28 * k, 0.52 * k, 0.04), "#2b1d14", o.doorX, 0.14 + 0.26 * k, front + 0.015)); // the doorway
-  const leaf = group(
-    mesh(box(0.28 * k, 0.52 * k, 0.025), C.door, 0.14 * k, 0.26 * k, 0),
-    mesh(rock(0.018, 0), "#e0b84a", 0.22 * k, 0.25 * k, 0.022),
-  );
-  leaf.position.set(o.doorX - 0.14 * k, 0.14, front + 0.047); // hinged on the left
-  moves(leaf);
-  g.add(leaf);
-  g.add(mesh(box(0.5 * k, 0.05, 0.22), C.stone, o.doorX, 0.025, front + 0.13));
-  const win = (x: number, z: number, turn: number) => {
-    const wgrp = group(
-      mesh(box(0.27 * k, 0.27 * k, 0.04), C.timber),
-      mesh(box(0.2 * k, 0.2 * k, 0.05), glow),
-      mesh(box(0.2 * k, 0.025, 0.06), C.timber),
-      mesh(box(0.025, 0.2 * k, 0.06), C.timber),
-    );
-    wgrp.position.set(x, o.small ? wall * 0.55 : 0.47, z);
-    wgrp.rotation.y = turn;
-    g.add(wgrp);
-    return wgrp;
-  };
-  if (!o.small)
-    for (const x of [-w / 2 + 0.34, w / 2 - 0.34]) {
-      if (Math.abs(x - o.doorX) < 0.42) continue;
-      win(x, front + 0.01, 0);
-      g.add(mesh(box(0.3, 0.06, 0.08), C.timber, x, 0.3, front + 0.05));
-      [-0.08, 0, 0.08].forEach((dx, i) => g.add(mesh(rock(0.035, 0), ["#e86a6a", "#f6c445", "#b48ee0"][i], x + dx, 0.355, front + 0.05)));
-    }
-  win(-w / 2 - 0.01, 0, -Math.PI / 2);
-  win(w / 2 + 0.01, 0, Math.PI / 2);
-  if (!o.small) for (const x of [-w / 4, w / 4]) win(x, -front - 0.01, Math.PI);
-
-  const cx = w / 2 - (o.small ? 0.16 : 0.34);
-  const roofAt = wall + rh * 0.5;
-  const ch = o.small ? 0.36 : 0.55;
-  g.add(mesh(box(0.2 * k, ch, 0.2 * k), "#a5523c", cx, roofAt + ch / 2 - 0.12, -d / 4));
-  g.add(mesh(box(0.26 * k, 0.05, 0.26 * k), "#5c3a2c", cx, roofAt + ch - 0.12, -d / 4));
-  if (o.label) {
-    // On the front slope of the roof, where it can be read from above.
-    const sign = signboard(o.label, w - 0.3, 0.46);
-    const lift = 0.08, down = 0.14;
-    sign.position.set(0, wall + rh / 2 + lift * Math.cos(a) - down * Math.sin(a), d / 4 + lift * Math.sin(a) + down * Math.cos(a));
-    sign.rotation.x = a - Math.PI / 2;
-    g.add(sign);
-  }
-  return { g, glow, leaf, smoke: new THREE.Vector3(cx, roofAt + ch - 0.05, -d / 4) };
-}
-
-/** An open lookout: the Guard climbs up and stands on the platform. */
-function watchtower(label: string, roof: string) {
+/** The tower as seen from the village. */
+export function watchtower(label: string, roof: string) {
   const g = group();
   const glow = glowMaterial();
   g.add(mesh(box(1.25, 0.14, 1.25), C.stone, 0, 0.07, 0), mesh(box(0.95, 1.15, 0.95), "#c9bda8", 0, 0.7, 0));
@@ -167,7 +84,7 @@ function watchtower(label: string, roof: string) {
   return { g, glow, flag };
 }
 
-function flagOn(g: THREE.Group, x: number, y: number, z: number, color: string) {
+export function flagOn(g: THREE.Group, x: number, y: number, z: number, color: string) {
   g.add(mesh(cyl(0.014, 0.014, 0.55, 6), "#6b4a30", x, y + 0.27, z));
   const flag = group(mesh(box(0.32, 0.18, 0.015), color, 0.16, 0, 0));
   flag.position.set(x, y + 0.45, z);
@@ -203,27 +120,34 @@ const put = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number) =>
   return o;
 };
 
-/** An open-fronted room, like a doll's house: floor, back wall, side walls and a strip of roof at the back. */
-function room(w: number, d: number, o: { wall: string; floor: string; trim: string; height?: number; roof?: string; label: string }) {
-  const h = o.height ?? 1.05;
-  const g = group(mesh(box(w, 0.06, d), o.floor, 0, 0.03, 0), mesh(box(w, h, 0.09), o.wall, 0, h / 2, -d / 2));
+/** A room with its front open to the viewer: boarded floor, walls with windows, beams and a hanging lamp. */
+function room(w: number, d: number, o: { wall: string; floor: string; trim: string; height?: number; label: string }) {
+  const h = o.height ?? 1.35;
+  const g = group(mesh(box(w + 0.3, 0.12, d + 0.3), "#4a3526", 0, -0.04, 0), mesh(box(w, 0.06, d), o.floor, 0, 0.03, 0));
+  const seam = new THREE.Color(o.floor).multiplyScalar(0.8).getStyle();
+  for (let x = -w / 2 + 0.2; x < w / 2; x += 0.2) g.add(mesh(box(0.008, 0.004, d), seam, x, 0.062, 0));
+  g.add(mesh(box(w, h, 0.09), o.wall, 0, h / 2, -d / 2), mesh(box(w, 0.09, 0.12), o.trim, 0, h, -d / 2), mesh(box(w, 0.14, 0.11), o.trim, 0, 0.1, -d / 2));
   for (const s of [-1, 1]) {
-    // Low at the front, so the inside can be seen from the sides too.
-    g.add(mesh(box(0.09, h, d * 0.42), o.wall, (s * w) / 2, h / 2, -d / 2 + d * 0.21));
-    g.add(mesh(box(0.09, 0.3, d * 0.58), o.wall, (s * w) / 2, 0.15, d / 2 - d * 0.29));
-    g.add(mesh(box(0.13, h + 0.04, 0.13), o.trim, (s * w) / 2, h / 2, -d / 2 + d * 0.42));
+    // Full height at the back, low at the front, so the inside can be seen.
+    g.add(mesh(box(0.09, h, d * 0.5), o.wall, (s * w) / 2, h / 2, -d / 4));
+    g.add(mesh(box(0.09, 0.22, d * 0.5), o.wall, (s * w) / 2, 0.11, d / 4));
+    for (const z of [-d / 2, 0]) g.add(mesh(box(0.13, h + 0.05, 0.13), o.trim, (s * w) / 2, h / 2, z));
+    g.add(mesh(box(0.13, 0.09, d * 0.5), o.trim, (s * w) / 2, h, -d / 4));
   }
-  if (o.roof) {
-    const slab = mesh(box(w + 0.24, 0.07, 0.62), roofMaterial(o.roof, w, 0.62), 0, h + 0.14, -d / 2 + 0.02);
-    slab.rotation.x = 0.42;
-    g.add(slab);
-  }
-  const sign = signboard(o.label, w - 0.25, 0.44);
-  sign.position.set(0, h + 0.46, -d / 2 + 0.02);
-  sign.rotation.x = -0.4;
-  g.add(sign);
   const glow = glowMaterial();
-  for (const x of [-w / 2 + 0.28, w / 2 - 0.28]) g.add(mesh(box(0.2, 0.24, 0.02), glow, x, h * 0.72, -d / 2 + 0.06));
+  for (const x of [-w / 2 + 0.3, w / 2 - 0.3])
+    g.add(mesh(box(0.3, 0.34, 0.03), o.trim, x, h * 0.72, -d / 2 + 0.055), mesh(box(0.23, 0.27, 0.03), glow, x, h * 0.72, -d / 2 + 0.065), mesh(box(0.02, 0.27, 0.035), o.trim, x, h * 0.72, -d / 2 + 0.07));
+  for (const s of [-1, 1]) {
+    // A lantern and a hanging cloth on each side wall.
+    g.add(mesh(box(0.09, 0.13, 0.09), glow, s * (w / 2 - 0.11), h * 0.76, 0), mesh(box(0.13, 0.025, 0.13), o.trim, s * (w / 2 - 0.11), h * 0.76 + 0.08, 0));
+    g.add(mesh(box(0.02, 0.5, 0.3), s < 0 ? "#8a3b46" : "#3d6280", s * (w / 2 - 0.055), h * 0.58, -d / 4), mesh(box(0.03, 0.035, 0.36), o.trim, s * (w / 2 - 0.055), h * 0.58 + 0.26, -d / 4));
+  }
+  // A barrel in one front corner, crates in the other.
+  g.add(mesh(cyl(0.11, 0.1, 0.27, 12), "#8a5a33", -w / 2 + 0.17, 0.2, d / 2 - 0.17), mesh(cyl(0.114, 0.114, 0.03, 12), "#4a4a4a", -w / 2 + 0.17, 0.27, d / 2 - 0.17));
+  g.add(mesh(box(0.22, 0.18, 0.22), "#b08350", w / 2 - 0.18, 0.15, d / 2 - 0.18), mesh(box(0.15, 0.13, 0.15), "#9a6b3f", w / 2 - 0.17, 0.305, d / 2 - 0.19));
+  const lamp = new THREE.PointLight("#ffc27a", 1.6, 5, 1.6);
+  lamp.position.set(0, h - 0.1, 0.15);
+  g.add(lamp);
   return { g, glow, h };
 }
 
@@ -252,7 +176,7 @@ function signpost(label: string, x: number, z: number) {
 }
 
 function forge(w: number, d: number, label: string): Workplace {
-  const r = room(w, d, { wall: "#8d8580", floor: "#6b625c", trim: "#4d453f", roof: "#b5472b", label });
+  const r = room(w, d, { wall: "#8d8580", floor: "#6b625c", trim: "#4d453f", label });
   const { g } = r;
   // Brick courses on the back wall.
   for (let y = 0.2; y < r.h; y += 0.18) g.add(mesh(box(w - 0.1, 0.02, 0.02), "#6f6760", 0, y, -d / 2 + 0.055));
@@ -264,7 +188,9 @@ function forge(w: number, d: number, label: string): Workplace {
       mesh(box(0.5, 0.4, 0.34), "#9a5a44", 0, 0.7, -0.06),
     ), -0.82, 0.06, -0.38),
   );
-  g.add(chimney(-0.82, -0.52, 1.85, "#8a4a38"));
+  g.add(chimney(-0.82, -0.52, 1.4, "#8a4a38"));
+  for (let i = 0; i < 9; i++) g.add(mesh(rock(0.06, 0), "#2f2b2b", -1.12 + (i % 3) * 0.09, 0.1 + Math.floor(i / 6) * 0.07, -0.08 + Math.floor((i % 6) / 3) * 0.09));
+  for (let i = 0; i < 3; i++) g.add(mesh(new THREE.TorusGeometry(0.07, 0.018, 6, 14, Math.PI * 1.45).rotateZ(-0.7), "#8b929c", -0.34 + i * 0.17, 1.02, -d / 2 + 0.09));
   const embers = [0, 1, 2].map((i) => moves(put(mesh(rock(0.045, 0), flame("#ffb13b")), -0.93 + i * 0.11, 0.3, -0.12)));
   const bellows = put(moves(group(mesh(new THREE.ConeGeometry(0.14, 0.34, 4).rotateZ(Math.PI / 2), "#6b3f22"))), -0.34, 0.3, -0.42);
   g.add(...embers, bellows);
@@ -280,7 +206,7 @@ function forge(w: number, d: number, label: string): Workplace {
   g.add(anv);
   return {
     root: g,
-    place: { glow: fire, smoke: new THREE.Vector3(-0.82, 1.92, -0.52), dark: true },
+    place: { glow: fire, smoke: new THREE.Vector3(-0.82, 1.48, -0.52), dark: true },
     animate(t, busy) {
       bellows.scale.y = busy ? 1 + 0.45 * Math.sin(t * 3.4) : 1;
       embers.forEach((e, i) => {
@@ -294,7 +220,7 @@ function forge(w: number, d: number, label: string): Workplace {
 }
 
 function library(w: number, d: number, label: string): Workplace {
-  const r = room(w, d, { wall: "#5d7ea0", floor: "#8a5f3d", trim: "#3a2a20", height: 1.2, roof: "#2f6f9f", label });
+  const r = room(w, d, { wall: "#8c8470", floor: "#8a5f3d", trim: "#3a2a20", height: 1.2, label });
   const { g } = r;
   const rnd = seeded(11);
   const spines = ["#b5473a", "#2f7a5a", "#d2a53c", "#6a4a9a", "#e8dcc0", "#2f5f8f"];
@@ -338,7 +264,7 @@ function library(w: number, d: number, label: string): Workplace {
 }
 
 function workshop(w: number, d: number, label: string): Workplace {
-  const r = room(w, d, { wall: "#e7cfe0", floor: "#c0925f", trim: "#7a4a6a", roof: "#8b4a9c", label });
+  const r = room(w, d, { wall: "#e7cfe0", floor: "#c0925f", trim: "#7a4a6a", label });
   const { g } = r;
   const thread = ["#e46a8c", "#6aa7e4", "#f2c94c", "#7cc08a", "#b48ee0"];
   // The loom: an upright frame with threads, cloth growing from the bottom and a shuttle.
@@ -375,7 +301,7 @@ function workshop(w: number, d: number, label: string): Workplace {
 }
 
 function court(w: number, d: number, label: string): Workplace {
-  const r = room(w, d, { wall: "#e9e4da", floor: "#cfc9bd", trim: "#f4f1ea", height: 1.2, roof: "#7a1f3d", label });
+  const r = room(w, d, { wall: "#e9e4da", floor: "#cfc9bd", trim: "#f4f1ea", height: 1.2, label });
   const { g } = r;
   for (const s of [-1, 1])
     g.add(
@@ -401,7 +327,7 @@ function court(w: number, d: number, label: string): Workplace {
   };
 }
 
-/** A market stall under a striped awning, rather than a house. */
+/** The shop: a counter with coins and scales under a striped awning, crates and jars. */
 function market(w: number, d: number, label: string): Workplace {
   const r = room(w, d, { wall: "#c99b62", floor: "#b79a6c", trim: "#6e4a2f", height: 0.95, label });
   const { g } = r;
@@ -434,45 +360,74 @@ function market(w: number, d: number, label: string): Workplace {
   };
 }
 
-/** Open farmland: furrows, crops, a little barn in the corner and a scarecrow. */
+/** The barn: seed trays on a long bench, sacks, crates of the harvest and tools on the wall. */
 function farm(w: number, d: number, label: string): Workplace {
-  const g = group(mesh(box(w, 0.03, d), "#9a6c46", 0, 0.015, 0), fence(w, d));
-  const crops: THREE.Object3D[] = [];
-  for (let row = 0; row < 4; row++) {
-    const z = -0.2 + row * 0.27;
-    g.add(mesh(box(w - 0.2, 0.05, 0.12), "#7d5236", 0, 0.045, z));
-    for (let i = 0; i < 12; i++) {
-      const x = -w / 2 + 0.2 + i * 0.21;
-      if (Math.abs(x - 0.05) < 0.28 && (row === 1 || row === 2)) continue; // where the farmer stands
-      const crop =
-        row % 2
-          ? mesh(new THREE.ConeGeometry(0.05, 0.28, 5), "#e2bf4a")
-          : group(mesh(rock(0.07, 0), "#6fae3f"), mesh(rock(0.032, 0), i % 3 ? "#e0702a" : "#d9483b", 0.03, 0.04, 0.03));
-      crop.position.set(x, row % 2 ? 0.2 : 0.12, z);
-      crops.push(moves(crop));
-      g.add(crop);
-    }
+  const r = room(w, d, { wall: "#a9744a", floor: "#9a7650", trim: "#5c3d26", label });
+  const { g } = r;
+  const sprouts: THREE.Object3D[] = [];
+  g.add(mesh(box(0.9, 0.05, 0.34), "#7a5233", 0.62, 0.3, 0.2));
+  for (const x of [0.24, 1.0]) g.add(mesh(box(0.06, 0.26, 0.3), C.timber, x, 0.17, 0.2));
+  for (let i = 0; i < 4; i++) {
+    const x = 0.3 + i * 0.21;
+    g.add(mesh(box(0.17, 0.06, 0.24), "#6b4328", x, 0.355, 0.2));
+    const sprout = moves(group(mesh(new THREE.ConeGeometry(0.05, 0.14, 5), "#6fae3f"), mesh(rock(0.035, 0), "#8cc265", 0.04, 0.02, 0)));
+    sprout.position.set(x, 0.45, 0.2);
+    sprouts.push(sprout);
+    g.add(sprout);
   }
-  const shed = house({ w: 0.9, d: 0.5, wall: 0.55, roof: "#a8503a", doorX: 0, small: true });
-  shed.g.position.set(-w / 2 + 0.55, 0, -d / 2 + 0.28);
-  g.add(shed.g);
-  g.add(
-    put(group(
-      mesh(box(0.04, 0.62, 0.04), "#6b4a30", 0, 0.31, 0),
-      mesh(box(0.42, 0.04, 0.04), "#6b4a30", 0, 0.44, 0),
-      mesh(box(0.2, 0.2, 0.1), "#a8503a", 0, 0.4, 0),
-      mesh(rock(0.09, 1), "#e3c36a", 0, 0.6, 0),
-      mesh(new THREE.ConeGeometry(0.14, 0.12, 10), "#8a6d3b", 0, 0.7, 0),
-    ), w / 2 - 0.3, 0, -d / 2 + 0.25),
-  );
-  g.add(signpost(label, 0.25, -d / 2 + 0.04));
+  for (const [x, z, s] of [[-1.05, -0.4, 1], [-0.78, -0.46, 0.85], [-1.0, -0.1, 0.8]]) {
+    const sack = group(mesh(rock(0.17, 1), "#c8ab74", 0, 0.15, 0), mesh(cyl(0.05, 0.07, 0.09, 8), "#b8995f", 0, 0.32, 0));
+    sack.position.set(x, 0.04, z);
+    sack.scale.setScalar(s);
+    g.add(sack);
+  }
+  ["#e0702a", "#d9483b", "#7fae3f"].forEach((c, i) => {
+    const x = -0.35 + i * 0.4;
+    g.add(mesh(box(0.32, 0.18, 0.26), "#b08350", x, 0.15, -d / 2 + 0.22));
+    for (let n = 0; n < 6; n++) g.add(mesh(rock(0.055, 1), c, x - 0.09 + (n % 3) * 0.09, 0.27, -d / 2 + 0.17 + Math.floor(n / 3) * 0.1));
+  });
+  for (let i = 0; i < 3; i++) {
+    const x = 0.6 + i * 0.2;
+    g.add(mesh(box(0.03, 0.62, 0.03), "#8a6a44", x, 0.62, -d / 2 + 0.09), mesh(box(i === 1 ? 0.18 : 0.11, 0.1, 0.03), "#6d747e", x, 0.3, -d / 2 + 0.09));
+  }
   return {
     root: g,
-    place: { glow: shed.glow },
+    place: { glow: r.glow },
     animate(t) {
-      crops.forEach((c, i) => (c.rotation.z = 0.09 * Math.sin(t * 1.4 + i * 0.7)));
+      sprouts.forEach((c, i) => (c.rotation.z = 0.09 * Math.sin(t * 1.4 + i * 0.7)));
     },
   };
+}
+
+/** The guard room: a lookout table with a map and spyglass, shields and spears. */
+function guardroom(w: number, d: number, label: string): Workplace {
+  const r = room(w, d, { wall: "#9d978c", floor: "#7d6a55", trim: "#4d453f", label });
+  const { g } = r;
+  for (let y = 0.3; y < r.h; y += 0.24) g.add(mesh(box(w - 0.1, 0.012, 0.012), "#7f796f", 0, y, -d / 2 + 0.05));
+  g.add(mesh(box(0.5, 0.05, 0.36), "#7a4a2a", 0.42, 0.34, -0.2), mesh(box(0.4, 0.008, 0.28), "#f0e4c2", 0.42, 0.37, -0.2));
+  for (const x of [0.22, 0.62]) g.add(mesh(box(0.05, 0.28, 0.3), C.timber, x, 0.18, -0.2));
+  g.add(mesh(cyl(0.03, 0.045, 0.22, 10).rotateZ(Math.PI / 2), "#c99a2e", 0.45, 0.42, -0.16));
+  ["#a8283c", "#2f5168"].forEach((c, i) => {
+    const x = -0.22 + i * 0.44;
+    g.add(mesh(cyl(0.14, 0.14, 0.04, 18).rotateX(Math.PI / 2), c, x, 0.85, -d / 2 + 0.08), mesh(cyl(0.045, 0.045, 0.06, 10).rotateX(Math.PI / 2), "#d8b24a", x, 0.85, -d / 2 + 0.1));
+  });
+  for (let i = 0; i < 4; i++) g.add(mesh(cyl(0.014, 0.014, 0.8, 6), "#8a6a44", -w / 2 + 0.14, 0.44, -0.4 + i * 0.12), mesh(new THREE.ConeGeometry(0.035, 0.11, 6), "#aab2bb", -w / 2 + 0.14, 0.89, -0.4 + i * 0.12));
+  return { root: g, place: { glow: r.glow } };
+}
+
+/** A villager's own room: a low bed to doze on, a table, a rug and the hearth. */
+export function homeInterior(name: string, color: string): Workplace {
+  const r = room(1.9, 1.4, { wall: "#e8d9b8", floor: "#b08358", trim: "#6e4a2f", height: 1.2, label: `${name}'s house` });
+  const { g } = r;
+  g.add(mesh(box(0.9, 0.006, 0.55), color, 0, 0.065, 0.28));
+  g.add(mesh(box(0.55, 0.08, 0.6), "#7a4a2a", 0, 0.08, -0.26), mesh(box(0.5, 0.05, 0.54), "#f1ead8", 0, 0.135, -0.26));
+  g.add(mesh(box(0.5, 0.055, 0.3), color, 0, 0.145, -0.1), mesh(box(0.32, 0.07, 0.14), "#ffffff", 0, 0.19, -0.46), mesh(box(0.6, 0.5, 0.06), "#6e4526", 0, 0.28, -0.6));
+  g.add(mesh(box(0.3, 0.04, 0.3), "#9a6b3f", 0.68, 0.32, -0.3), mesh(box(0.06, 0.26, 0.06), C.timber, 0.68, 0.18, -0.3), mesh(cyl(0.07, 0.045, 0.06, 10), "#c98a4b", 0.68, 0.37, -0.3));
+  const fire = glowMaterial("#ff7a22");
+  g.add(mesh(box(0.34, 0.42, 0.24), "#9a5a44", -0.7, 0.25, -0.54), mesh(box(0.2, 0.18, 0.03), fire, -0.7, 0.2, -0.41), mesh(box(0.2, 0.7, 0.2), "#8a4a38", -0.7, 0.8, -0.56));
+  const [x, z] = homeAt(name);
+  g.position.set(x, 0, z);
+  return { root: g, place: { glow: fire, dark: true } };
 }
 
 /** The test yard: straw dummies, a target and a weapon rack. Tests are run here. */
@@ -513,7 +468,7 @@ function yard(w: number, d: number, label: string): Workplace {
 
 /** The Town Hall: a council room with the map of the plan, under the clock tower. */
 function townhall(w: number, d: number, label: string): Workplace {
-  const r = room(w, d, { wall: C.wall, floor: "#a8845a", trim: C.timber, height: 1.25, roof: "#2f5168", label });
+  const r = room(w, d, { wall: C.wall, floor: "#a8845a", trim: C.timber, height: 1.25, label });
   const { g } = r;
   // The council table with the map of the plan, and a seat for everyone.
   const [tx, tz] = TABLE;
@@ -527,59 +482,33 @@ function townhall(w: number, d: number, label: string): Workplace {
   }
   for (const s of [-1, 1])
     g.add(mesh(box(0.28, 0.66, 0.02), "#2f5168", s * 0.85, 0.7, -d / 2 + 0.07), mesh(rock(0.07, 0), "#e3b93c", s * 0.85, 0.8, -d / 2 + 0.09));
-  // The tower stands behind the council room.
-  const y0 = 2.0;
-  const z = -d / 2 - 0.16;
-  g.add(mesh(box(0.56, y0 + 0.2, 0.34), C.wall, 0, (y0 + 0.2) / 2, z), mesh(box(0.68, 0.07, 0.46), C.timber, 0, y0 + 0.22, z));
-  const cap = mesh(new THREE.ConeGeometry(0.46, 0.56, 4), roofMaterial("#2f5168", 1, 1), 0, y0 + 0.54, z);
-  cap.rotation.y = Math.PI / 4;
-  g.add(cap);
-  const face = new THREE.Mesh(
-    new THREE.CircleGeometry(0.21, 28),
-    new THREE.MeshStandardMaterial({
-      roughness: 0.6,
-      map: canvasTexture(128, 128, (ctx) => {
-        ctx.fillStyle = "#fbf5e6";
-        ctx.beginPath();
-        ctx.arc(64, 64, 60, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.lineWidth = 7;
-        ctx.strokeStyle = "#3a2a1e";
-        ctx.stroke();
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2;
-          ctx.fillStyle = "#3a2a1e";
-          ctx.fillRect(64 + Math.sin(a) * 46 - 3, 64 - Math.cos(a) * 46 - 3, 6, 6);
-        }
-      }),
-    }),
-  );
-  face.position.set(0, y0 - 0.05, z + 0.18);
-  g.add(face);
-  const hand = (len: number, width: number) => {
-    const h = group(mesh(box(width, len, 0.01), "#2b2118", 0, len / 2, 0));
-    h.position.set(0, y0 - 0.05, z + 0.2);
-    g.add(h);
-    return moves(h);
-  };
-  const hands: [THREE.Object3D, THREE.Object3D] = [hand(0.11, 0.022), hand(0.16, 0.014)];
-  return { root: g, place: { glow: r.glow }, hands, flag: flagOn(g, 0, y0 + 0.78, z, "#e3b93c") };
+  return { root: g, place: { glow: r.glow } };
 }
 
-const MAKE: Record<string, (w: number, d: number, label: string) => Workplace> = {
-  forge, library, workshop, court, townhall, trading: market, fields: farm, training: yard,
+const ROOMS: Record<string, (w: number, d: number, label: string) => Workplace> = {
+  forge, library, workshop, court, townhall, trading: market, fields: farm, watchtower: guardroom,
 };
 
-export function building(b: Building): Workplace {
-  const { cx, cz, w, d } = frame(b);
-  let built: Workplace;
-  if (MAKE[b.id]) built = MAKE[b.id](w, d, b.label);
-  else {
-    const t = watchtower(b.label, b.roof);
-    built = { root: t.g, place: { glow: t.glow }, flag: t.flag };
-  }
+function placed(built: Workplace, b: Building) {
+  const { cx, cz } = frame(b);
   built.root.position.set(cx, 0, cz);
   return built;
+}
+
+/** The room inside a building, standing where the building does. */
+export function interior(b: Building): Workplace {
+  const { w, d } = frame(b);
+  // The tower is narrow outside, but a guard room needs floor space.
+  return placed(ROOMS[b.id](b.id === "watchtower" ? 1.9 : w, d, b.label), b);
+}
+
+/** What stands in the open: the tower and the training ground. */
+export function outdoors(b: Building): Workplace | null {
+  const { w, d } = frame(b);
+  if (b.id === "training") return placed(yard(w, d, b.label), b);
+  if (b.id !== "watchtower") return null;
+  const t = watchtower(b.label, b.roof);
+  return placed({ root: t.g, place: { glow: t.glow }, flag: t.flag }, b);
 }
 
 export function forgetShingles() {

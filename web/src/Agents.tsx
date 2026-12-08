@@ -1,28 +1,10 @@
 // Each villager's own output: everything it said and did, and the file changes of its task.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type AgentInfo, type Changes, get } from "./api";
-import { GoalForm } from "./Control";
+import { type AgentInfo, get } from "./api";
+import { Files } from "./Diff";
 import type { Plan, Task, VillageEvent } from "./data";
 import { NeedsYou } from "./Owner";
-
-const COLORS: Record<string, string> = {
-  Chief: "#3b4a8c", Blacksmith: "#d15a3a", Farmer: "#8bb035", Weaver: "#a95fbd",
-  Librarian: "#4390c8", Guard: "#718096", Judge: "#a82f56", Merchant: "#d9a41c",
-};
-
-export function AgentStrip({ agents, open }: { agents: AgentInfo[]; open: (name: string) => void }) {
-  return (
-    <nav className="agents" aria-label="Villagers">
-      {agents.map((a) => (
-        <button key={a.name} type="button" onClick={() => open(a.name)} className={a.working ? "working" : ""}>
-          <i style={{ background: COLORS[a.name] }} aria-hidden="true" />
-          <b>{a.name}</b>
-          <span>{!a.working ? "free" : a.task ? `working on task ${a.task.id}` : "planning"}</span>
-        </button>
-      ))}
-    </nav>
-  );
-}
+import { color } from "./Team";
 
 /** One saved event, in full: this is the agent's output window, so nothing is shortened. */
 function Line({ event: e }: { event: VillageEvent }) {
@@ -101,31 +83,6 @@ function Line({ event: e }: { event: VillageEvent }) {
   );
 }
 
-function Diff({ text }: { text: string }) {
-  return (
-    <pre className="diff">
-      {text.split("\n").map((line, i) => {
-        const kind = line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ")
-          ? "file"
-          : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : line.startsWith("@@") ? "hunk" : "";
-        return (
-          <span key={i} className={kind}>
-            {line}
-            {"\n"}
-          </span>
-        );
-      })}
-    </pre>
-  );
-}
-
-const SOURCE: Record<Changes["source"], string> = {
-  branch: "On the task's branch, not merged yet. Edits still in progress are included.",
-  merged: "Added to your project folder.",
-  workspace: "Edits in progress in the task's workspace.",
-  none: "No changes.",
-};
-
 export function AgentOutput({
   name,
   info,
@@ -133,6 +90,8 @@ export function AgentOutput({
   plans,
   busy,
   runningPlan,
+  review,
+  newGoal,
   close,
 }: {
   name: string;
@@ -141,14 +100,15 @@ export function AgentOutput({
   plans: Plan[];
   busy: boolean;
   runningPlan: number | null;
+  review: (task: number) => void;
+  newGoal: () => void;
   close: () => void;
 }) {
   const chief = name === "Chief";
   const [history, setHistory] = useState<VillageEvent[]>([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"goal" | "output" | "changes">(chief ? "goal" : "output");
+  const [tab, setTab] = useState<"output" | "changes">("output");
   const [taskId, setTaskId] = useState<number | null>(null);
-  const [changes, setChanges] = useState<Changes | null>(null);
   const log = useRef<HTMLOListElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -164,8 +124,8 @@ export function AgentOutput({
 
   useEffect(() => {
     setTaskId(null);
-    setTab(name === "Chief" ? "goal" : "output");
-    heading.current?.focus();
+    setTab("output");
+    heading.current?.focus({ preventScroll: true });
   }, [name]);
 
   // Keep the newest output in view, unless the reader scrolled up to read.
@@ -182,36 +142,14 @@ export function AgentOutput({
     const u = byId.get(id)?.usage[name];
     return u ? `, ${u.input_tokens.toLocaleString()} tokens in, ${u.output_tokens.toLocaleString()} out` : "";
   };
-  const tabs = chief ? (["goal", "output"] as const) : (["output", "changes"] as const);
-  const label = { goal: "New goal", output: "Output", changes: "File changes" };
-
-  useEffect(() => {
-    if (tab !== "changes" || shownTask === null) return;
-    let stop = false;
-    const load = () =>
-      get<Changes>(`/api/tasks/${shownTask}/changes`)
-        .then((c) => !stop && (setChanges(c), setError("")))
-        .catch((e) => !stop && setError(e.message));
-    load();
-    const timer = working ? window.setInterval(load, 3000) : 0; // live while the villager edits
-    return () => {
-      stop = true;
-      window.clearInterval(timer);
-    };
-  }, [tab, shownTask, working, newest]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  const label = { output: "Output", changes: "File changes" };
 
   // Group the log by task, so a reader sees where one job ends and the next begins.
   let lastTask: number | null | undefined;
   return (
-    <section className="output" aria-label={`${name}'s output`}>
+    <section className="panel output" aria-label={`${name}'s output`}>
       <header>
-        <i style={{ background: COLORS[name] }} aria-hidden="true" />
+        <i style={{ background: color(name) }} aria-hidden="true" />
         <div>
           <h2 ref={heading} tabIndex={-1}>
             {name}
@@ -228,21 +166,29 @@ export function AgentOutput({
             {!working ? "Free" : info?.task ? `Working on task ${info.task.id}: ${info.task.title}` : "Planning a goal"}
           </p>
         </div>
-        <button type="button" onClick={close} aria-label="Close">
+        <button type="button" className="close" onClick={close} aria-label="Close">
           ×
         </button>
       </header>
 
-      <div className="tabs" role="tablist">
-        {tabs.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {label[t]}
+      {chief ? (
+        <div className="tabs">
+          <button type="button" className="primary" onClick={newGoal}>
+            Give the Chief a new goal
           </button>
-        ))}
-      </div>
+        </div>
+      ) : (
+        <div className="tabs" role="tablist">
+          {(["output", "changes"] as const).map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+              {label[t]}
+            </button>
+          ))}
+        </div>
+      )}
       {!chief && (
         <div className="desk">
-          <NeedsYou plans={plans} busy={busy} runningPlan={runningPlan} only={name} />
+          <NeedsYou plans={plans} busy={busy} runningPlan={runningPlan} review={review} only={name} />
         </div>
       )}
       {error && (
@@ -251,12 +197,7 @@ export function AgentOutput({
         </p>
       )}
 
-      {tab === "goal" ? (
-        <div className="desk">
-          <GoalForm busy={busy} />
-          <NeedsYou plans={plans} busy={busy} runningPlan={runningPlan} />
-        </div>
-      ) : tab === "output" ? (
+      {tab === "output" ? (
         <ol className="log" ref={log}>
           {history.length === 0 && <li className="empty">{name} has not done anything yet.</li>}
           {history.map((e) => {
@@ -273,13 +214,13 @@ export function AgentOutput({
         </ol>
       ) : (
         <div className="changes">
-          {tasks.length === 0 ? (
+          {tasks.length === 0 || shownTask === null ? (
             <p className="empty">{name} has no tasks with file changes.</p>
           ) : (
             <>
               <label>
                 Task{" "}
-                <select value={shownTask ?? ""} onChange={(e) => setTaskId(Number(e.target.value))}>
+                <select value={shownTask} onChange={(e) => setTaskId(Number(e.target.value))}>
                   {tasks.map((id) => (
                     <option key={id} value={id}>
                       Task {id}
@@ -287,20 +228,7 @@ export function AgentOutput({
                   ))}
                 </select>
               </label>
-              {changes && (
-                <>
-                  <p className="note">{SOURCE[changes.source]}</p>
-                  <ul className="files">
-                    {changes.files.map((f) => (
-                      <li key={`${f.path}${f.committed}`}>
-                        <code>{f.status}</code> {f.path} {!f.committed && <em>not committed yet</em>}
-                      </li>
-                    ))}
-                  </ul>
-                  {changes.diff ? <Diff text={changes.diff} /> : <p className="empty">No differences.</p>}
-                  {changes.truncated && <p className="note">The rest is cut off; open the files to see it.</p>}
-                </>
-              )}
+              <Files taskId={shownTask} live={working} version={newest} />
             </>
           )}
         </div>

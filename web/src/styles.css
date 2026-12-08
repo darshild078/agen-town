@@ -1,15 +1,22 @@
+/* AGENTOWN: pine for the signboard, paper for the work, and the amber of a lit window for "your turn". */
 :root {
   --meadow: #dfe8dc;
   --paper: #fcfdf9;
   --ink: #1d2b25;
   --faded: #4f6158;
-  --line: #b9c8b8;
+  --line: #c3d1c1;
   --slate: #2f5168;
   --warn: #8a3d12;
+  --good: #2b7040;
+  --pine: #1c3a30;
+  --on-pine: #eef4ea;
+  --lamp: #f2b441;
   --sign: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
   font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
   background: var(--meadow);
+  accent-color: var(--slate);
+  scrollbar-color: var(--line) transparent;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -21,7 +28,15 @@
     --line: #3c5046;
     --slate: #9cc6e0;
     --warn: #f0a878;
+    --good: #7fcf94;
+    --pine: #0f211b;
+    color-scheme: dark;
   }
+}
+
+::selection {
+  background: var(--lamp);
+  color: #1d2b25;
 }
 
 * {
@@ -60,47 +75,6 @@ ol {
   outline-offset: 2px;
 }
 
-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 0.9rem 1.25rem;
-  border-bottom: 3px solid var(--ink);
-}
-header label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex: 1;
-  min-width: 14rem;
-}
-select {
-  font: inherit;
-  color: inherit;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  padding: 0.35rem;
-  width: 100%;
-  max-width: 40rem;
-}
-header p {
-  margin: 0 0 0 auto;
-}
-.live::before {
-  content: "";
-  display: inline-block;
-  width: 0.6rem;
-  height: 0.6rem;
-  margin-right: 0.4rem;
-  border-radius: 50%;
-  background: #3a8a4f;
-}
-.offline {
-  color: var(--warn);
-  font-weight: 600;
-}
-
 button {
   font: inherit;
   color: inherit;
@@ -121,32 +95,9 @@ button[aria-pressed="true"] {
   font-size: 0.87rem;
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 0.7rem;
-}
-.controls .view {
-  display: flex;
-  gap: 0.35rem;
-  margin-left: auto;
-}
-.controls .view button:not(:last-child) {
-  width: 2.1rem;
-  padding-inline: 0;
-}
-
 /* The miniature: a sky-coloured stage with the 3D world in it, and names pinned over the villagers. */
 .stage {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  min-height: 22rem;
   overflow: hidden;
-  border-radius: 14px;
-  background: radial-gradient(ellipse 80% 70% at 50% 38%, #fff8e8 0%, #dcf0f7 52%, #b5d9ee 100%);
-  box-shadow: 0 10px 30px -12px rgba(40, 70, 90, 0.45);
   user-select: none;
 }
 .world,
@@ -177,7 +128,7 @@ button[aria-pressed="true"] {
   pointer-events: none;
   will-change: transform;
 }
-.tag > span:first-child {
+.tag > .name {
   display: block;
   width: max-content;
   transform: translate(-50%, -100%);
@@ -242,23 +193,6 @@ button[aria-pressed="true"] {
 .bubble b {
   font-family: var(--sign);
 }
-.hint {
-  position: absolute;
-  right: 0.8rem;
-  bottom: 0.6rem;
-  margin: 0;
-  font-size: 0.8rem;
-  color: #2d4a5a;
-  pointer-events: none;
-}
-@media (max-width: 40rem) {
-  .stage {
-    aspect-ratio: 4 / 5;
-  }
-  .hint {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .zzz i {
     animation: none;
@@ -267,43 +201,10 @@ button[aria-pressed="true"] {
   .zzz i:nth-child(2) { transform: translate(6px, -8px); }
   .zzz i:nth-child(3) { transform: translate(12px, -16px); }
 }
-.roster {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.2rem 1rem;
-  margin-top: 0.7rem;
-}
-.roster i {
-  display: inline-block;
-  width: 0.7rem;
-  height: 0.7rem;
-  margin-right: 0.4rem;
-}
-
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 21rem;
-  gap: 1.25rem;
-  padding: 1.25rem;
-  align-items: start;
-}
 .goal {
   margin: 0 0 1rem;
   max-width: 75ch;
 }
-.columns {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(11rem, 1fr));
-  gap: 0.75rem;
-  overflow-x: auto;
-  padding: 3px;
-}
-.column h2 {
-  border-bottom: 2px solid var(--line);
-  padding-bottom: 0.3rem;
-  margin-bottom: 0.6rem;
-}
-
 /* Each villager hangs a banner: a coloured strip with a swallowtail cut. */
 .task {
   --banner: #66756d;
@@ -364,34 +265,6 @@ details p {
 .report > strong {
   display: block;
   margin-top: 0.5rem;
-}
-
-aside {
-  position: sticky;
-  top: 1.25rem;
-  max-height: calc(100vh - 2.5rem);
-  overflow-y: auto;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  padding: 0.8rem 0.9rem;
-}
-aside li {
-  display: grid;
-  grid-template-columns: 5.2rem 1fr;
-  gap: 0.5rem;
-  padding: 0.45rem 0;
-  border-top: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-aside time {
-  color: var(--faded);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-}
-aside b {
-  display: block;
-  font-size: 0.82rem;
-  color: var(--slate);
 }
 
 /* The owner's desk: everything that changes something. */
@@ -513,36 +386,6 @@ pre.problem {
   margin-top: 0.6rem;
 }
 
-/* Who is free and who is working, always in view. */
-.agents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.7rem 1.25rem 0;
-}
-.agents button {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.87rem;
-}
-.agents i,
-.output header i {
-  display: inline-block;
-  width: 0.7rem;
-  height: 0.7rem;
-  flex: none;
-}
-.agents span {
-  color: var(--faded);
-}
-.agents .working {
-  border-color: var(--ink);
-}
-.agents .working span {
-  color: var(--ink);
-  font-weight: 600;
-}
 .job {
   display: flex;
   flex-wrap: wrap;
@@ -574,25 +417,6 @@ pre.problem {
 @media (prefers-reduced-motion: reduce) {
   .pulse { animation: none; }
 }
-aside .who-link {
-  display: block;
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-/* One villager's output window. */
-main.with-output {
-  grid-template-columns: minmax(0, 1fr) minmax(24rem, 34rem);
-}
-.output {
-  position: sticky;
-  top: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 2.5rem);
-  background: var(--paper);
-  border: 1px solid var(--ink);
-}
 .output header {
   align-items: flex-start;
   gap: 0.6rem;
@@ -609,14 +433,6 @@ main.with-output {
   margin: 0.15rem 0 0;
   font-size: 0.85rem;
   color: var(--faded);
-}
-.output .now.working {
-  color: var(--ink);
-  font-weight: 600;
-}
-.output header button {
-  font-size: 1.2rem;
-  line-height: 1;
 }
 .tabs {
   display: flex;
@@ -651,6 +467,10 @@ main.with-output {
   margin: 0;
   min-width: 0;
 }
+.log li.empty {
+  display: block;
+}
+
 .log time {
   color: var(--faded);
   font-size: 0.78rem;
@@ -691,89 +511,8 @@ main.with-output {
   color: var(--ink);
   white-space: pre-wrap;
 }
-.log pre,
-.diff {
-  font-size: 0.78rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 20rem;
-  overflow: auto;
-  color: var(--ink);
-}
 .empty {
   color: var(--faded);
-}
-.changes label {
-  display: block;
-  margin: 0.6rem 0;
-}
-.changes select {
-  width: auto;
-}
-.files li {
-  font-size: 0.88rem;
-}
-.files em {
-  color: var(--warn);
-}
-.diff {
-  max-height: none;
-  margin: 0.6rem 0 0;
-  padding: 0.5rem;
-  background: var(--meadow);
-}
-.diff .file { font-weight: 700; }
-.diff .hunk { color: var(--slate); }
-.diff .add { background: rgba(58, 138, 79, 0.18); }
-.diff .del { background: rgba(200, 70, 40, 0.16); }
-.roster button {
-  color: inherit;
-  text-decoration: none;
-}
-.roster button:hover b {
-  text-decoration: underline;
-}
-
-@media (max-width: 40rem) {
-  .columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .column:has(ul:empty) {
-    display: none;
-  }
-}
-
-@media (max-width: 70rem) {
-  main,
-  main.with-output {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  aside,
-  .output {
-    position: static;
-    max-height: 32rem;
-  }
-}
-
-/* Decisions waiting on the owner, shown in the village and in each villager's window. */
-.needs-you {
-  margin-bottom: 1rem;
-  padding: 0.8rem 0.9rem;
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  border-left-width: 4px;
-}
-.needs-you > h2 {
-  margin-bottom: 0.5rem;
-}
-.needs-you > ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: 0.7rem;
-  margin-top: 0.6rem;
-}
-.needs-you .task {
-  margin: 0;
 }
 .plan-proposal + .plan-proposal {
   border-top: 1px solid var(--line);
@@ -822,34 +561,6 @@ main.with-output {
   overflow-wrap: anywhere;
   max-height: 16rem;
   overflow: auto;
-}
-.output .desk {
-  overflow-y: auto;
-  padding: 0 0.9rem;
-  flex: 0 1 auto;
-  max-height: 55%;
-}
-.output .desk:empty {
-  display: none;
-}
-.output .desk .needs-you {
-  margin: 0.7rem 0;
-  border-width: 1px;
-}
-.output .desk .needs-you > ul {
-  grid-template-columns: minmax(0, 1fr);
-}
-.output .desk .goal-form {
-  margin: 0.7rem 0;
-  border-left-width: 1px;
-}
-.output > .desk:only-of-type:last-child {
-  max-height: none;
-  flex: 1 1 auto;
-}
-.village + .needs-you,
-.needs-you {
-  margin-top: 1rem;
 }
 .fold {
   margin-top: 0.5rem;
@@ -941,7 +652,7 @@ main.with-output {
   top: 0;
   width: max-content;
   max-width: 150px;
-  transform: translate(-50%, calc(-100% - 19px));
+  transform: translate(-50%, -100%);
   padding: 1px 6px;
   overflow: hidden;
   white-space: nowrap;
@@ -950,4 +661,827 @@ main.with-output {
   color: #fbf3df;
   background: rgb(30 22 16 / 0.82);
   border-radius: 4px;
+}
+
+/* One window: signboard, then the village or board with panels over it, then the team. */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  background: var(--pine);
+  color: var(--on-pine);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-right: 0.8rem;
+  font-size: 1.55rem;
+  letter-spacing: 0.04em;
+}
+.brand svg {
+  width: 2.3rem;
+  height: 1.6rem;
+  fill: #8fb39d;
+}
+.brand .hall {
+  fill: var(--on-pine);
+}
+.brand .lamp {
+  fill: var(--lamp);
+}
+.top > button,
+.top .views button {
+  background: transparent;
+  color: var(--on-pine);
+  border-color: rgb(238 244 234 / 0.28);
+  border-radius: 7px;
+}
+.top > button:hover,
+.top .views button:hover {
+  background: rgb(238 244 234 / 0.1);
+}
+.top button[aria-pressed="true"] {
+  background: var(--on-pine);
+  color: var(--pine);
+  border-color: var(--on-pine);
+}
+.views {
+  display: flex;
+}
+.views button:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.views button:last-child {
+  border-radius: 0 7px 7px 0;
+  border-left: 0;
+}
+.top p[role="status"] {
+  margin: 0 0.4rem 0 auto;
+  font-size: 0.87rem;
+}
+.live::before {
+  content: "";
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: #6fd18b;
+}
+.offline {
+  color: var(--lamp);
+  font-weight: 600;
+}
+.top .meter {
+  color: var(--ink);
+}
+.top > .icon {
+  padding-inline: 0.45rem;
+}
+.icon svg {
+  display: block;
+  width: 1.25rem;
+  height: 1.45rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.needs b {
+  display: inline-block;
+  min-width: 1.4rem;
+  margin-left: 0.2rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: rgb(238 244 234 / 0.18);
+  font-variant-numeric: tabular-nums;
+}
+.top > .needs.waiting {
+  border-color: var(--lamp);
+}
+.needs.waiting b {
+  background: var(--lamp);
+  color: #1d2b25;
+}
+.top > button.primary,
+.top > button.primary:hover {
+  background: var(--lamp);
+  border-color: var(--lamp);
+  color: #1d2b25;
+}
+.top > button.primary[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--pine);
+}
+
+.job {
+  margin: 0;
+  border-width: 0 0 1px;
+}
+
+main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--meadow);
+}
+.town,
+.village,
+.stage {
+  position: absolute;
+  inset: 0;
+}
+.board {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 1.1rem 1.25rem;
+}
+main.with-panel .board {
+  padding-right: 26rem;
+}
+.loading {
+  padding: 1rem;
+}
+
+.controls {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 2100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.35rem;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow: 0 8px 20px -10px rgb(15 30 25 / 0.55);
+  font-size: 0.87rem;
+}
+.controls button {
+  border-radius: 6px;
+  padding: 0.2rem 0.6rem;
+}
+.controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.4rem;
+}
+.controls label input {
+  width: auto;
+}
+.controls strong {
+  padding: 0 0.4rem;
+  color: var(--warn);
+}
+
+/* Where the goal in view stands. */
+.progress {
+  max-width: 52rem;
+  margin-bottom: 1rem;
+}
+.progress p {
+  margin: 0 0 0.4rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.progress ol {
+  display: flex;
+  gap: 3px;
+}
+.progress li {
+  flex: 1;
+  padding-top: 0.3rem;
+  border-top: 4px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--faded);
+}
+.progress li.done {
+  border-color: var(--good);
+  color: var(--ink);
+}
+.progress li.now {
+  border-color: var(--lamp);
+  color: var(--ink);
+  font-weight: 700;
+}
+.progress li.stopped {
+  border-color: var(--warn);
+  color: var(--warn);
+  font-weight: 700;
+}
+.progress small {
+  color: var(--faded);
+}
+.town .progress {
+  position: absolute;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 2100;
+  width: min(30rem, calc(100% - 1.5rem));
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow: 0 8px 20px -10px rgb(15 30 25 / 0.55);
+}
+.board > .progress p {
+  display: none;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.9rem;
+  align-items: start;
+  padding: 3px;
+}
+.column {
+  max-width: 28rem;
+}
+.column h2 {
+  border-bottom: 2px solid var(--line);
+  padding-bottom: 0.3rem;
+  margin-bottom: 0.6rem;
+}
+
+/* The side panel. */
+.panel {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 2200;
+  display: flex;
+  flex-direction: column;
+  width: 24rem;
+  max-width: calc(100% - 1.5rem);
+  overflow: hidden;
+  background: var(--paper);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -18px rgb(15 30 25 / 0.6), 0 2px 8px -2px rgb(15 30 25 / 0.25);
+}
+.panel.wide {
+  width: min(68rem, calc(100% - 1.5rem));
+}
+.panel > header,
+.output > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+.close {
+  border: 0;
+  background: none;
+  font-size: 1.3rem;
+  line-height: 1;
+  padding: 0.2rem 0.4rem;
+}
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.8rem 0.9rem;
+}
+.panel .goal-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.panel .plan-head .goal {
+  font-weight: 600;
+}
+.needs-you > ul {
+  display: grid;
+  gap: 0.7rem;
+}
+.needs-you .task {
+  margin: 0;
+}
+.output .desk {
+  flex: 0 1 auto;
+  max-height: 55%;
+  overflow-y: auto;
+  padding: 0 0.9rem;
+}
+.output .desk:empty,
+.output .desk:not(:has(.needs-you)) {
+  display: none;
+}
+.output .desk .needs-you {
+  margin: 0.7rem 0;
+}
+.output .tabs > .primary {
+  margin: 0.6rem 0.9rem;
+}
+.output .log,
+.output .changes {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Goal history. */
+.history li + li {
+  border-top: 1px solid var(--line);
+}
+.history button {
+  display: block;
+  width: 100%;
+  padding: 0.6rem 0.4rem;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.history button:hover,
+.history button[aria-current] {
+  background: var(--meadow);
+}
+.goal-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.history .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.8rem;
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  color: var(--faded);
+  font-variant-numeric: tabular-nums;
+}
+.meta .you,
+.meta .bad {
+  color: var(--warn);
+}
+.meta .good {
+  color: var(--good);
+}
+.meta .busy {
+  color: var(--slate);
+}
+
+/* Activity, grouped by task. */
+.feed > li + li {
+  margin-top: 0.8rem;
+}
+.feed > li > details > summary {
+  font-family: var(--sign);
+  font-weight: 600;
+  padding-bottom: 0.2rem;
+  border-bottom: 2px solid var(--line);
+}
+.feed ol li {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.feed svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.1rem;
+  fill: none;
+  stroke: var(--faded);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.feed .good svg {
+  stroke: var(--good);
+}
+.feed .bad svg {
+  stroke: var(--warn);
+}
+.feed time {
+  color: var(--faded);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.feed .link {
+  font-weight: 600;
+}
+.feed ol details {
+  display: inline;
+}
+.feed ol summary {
+  display: inline;
+}
+.feed ol summary::after {
+  content: " more";
+  color: var(--slate);
+  text-decoration: underline;
+}
+.feed ol details[open] > summary::after {
+  content: " less";
+}
+.earlier > summary {
+  color: var(--slate);
+  font-size: 0.85rem;
+  padding-left: 1.6rem;
+}
+
+/* Reading a change before approving it. */
+.panel.wide .panel-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.review {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.review > p {
+  margin: 0 0 0.3rem;
+}
+.review > .fold {
+  max-height: 20%;
+  overflow-y: auto;
+  flex: none;
+}
+.review > .review-files {
+  flex: 1;
+  min-height: 0;
+}
+.review-files {
+  display: grid;
+  grid-template-columns: minmax(11rem, 17rem) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.5rem 0.8rem;
+  margin-top: 0.5rem;
+}
+.review-files > .note,
+.review-files > .empty {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.file-list {
+  overflow-y: auto;
+}
+.file-list button {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font-size: 0.85rem;
+}
+.file-list button[aria-current] {
+  background: var(--meadow);
+  font-weight: 600;
+}
+.file-list span {
+  display: block;
+  color: var(--faded);
+  font-size: 0.8rem;
+}
+.plus {
+  color: var(--good);
+}
+.minus {
+  color: var(--warn);
+}
+.diff {
+  margin: 0;
+  padding: 0.6rem;
+  overflow: auto;
+  background: var(--meadow);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  tab-size: 4;
+}
+.diff span {
+  display: block;
+  height: 1.5em;
+  white-space: pre;
+}
+.diff .hunk {
+  color: var(--slate);
+}
+.diff .add {
+  background: rgb(58 138 79 / 0.18);
+}
+.diff .del {
+  background: rgb(200 70 40 / 0.16);
+}
+.decide {
+  border-top: 1px solid var(--line);
+  max-height: 45%;
+  overflow-y: auto;
+  padding-top: 0.2rem;
+}
+.decide .ok {
+  margin: 0.5rem 0 0;
+}
+/* In a villager's narrow window the file list sits above the lines. */
+.output .review-files {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+}
+.output .diff {
+  max-height: 24rem;
+}
+.changes label {
+  display: block;
+  margin: 0.6rem 0;
+}
+.changes select {
+  width: auto;
+}
+.log pre {
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+  overflow: auto;
+  color: var(--ink);
+}
+.see-changes {
+  display: block;
+  margin-top: 0.7rem;
+}
+
+/* The team. */
+.team {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(6.4rem, 1fr);
+  overflow-x: auto;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.team button {
+  display: grid;
+  grid-template-columns: 0.7rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.45rem;
+  padding: 0.45rem 0.7rem;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: none;
+  text-align: left;
+  line-height: 1.25;
+}
+.team button:hover {
+  background: var(--meadow);
+}
+.team button[aria-pressed="true"] {
+  background: var(--meadow);
+  color: var(--ink);
+}
+.team button:focus-visible {
+  outline-offset: -3px;
+}
+.team i {
+  width: 0.7rem;
+  height: 0.7rem;
+}
+.team .doing,
+.team small {
+  grid-column: 2;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.82rem;
+  color: var(--faded);
+}
+.team small {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.team .working .doing {
+  color: var(--ink);
+  font-weight: 700;
+}
+.team .working i {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--lamp);
+}
+
+/* Phones and small windows: the panel is a sheet from the bottom. */
+@media (max-width: 70rem) {
+  .panel,
+  .panel.wide {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: auto;
+    max-width: none;
+    height: 75vh;
+    height: 75dvh;
+    border-radius: 12px 12px 0 0;
+  }
+  main.with-panel .board {
+    padding-right: 1.25rem;
+  }
+}
+@media (max-width: 45rem) {
+  .brand {
+    margin-right: auto;
+  }
+  .top p[role="status"].live,
+  .top .meter,
+  .controls label {
+    display: none;
+  }
+  .town .progress li {
+    font-size: 0;
+  }
+  .town .progress li.now,
+  .town .progress li.stopped {
+    flex: 3;
+    font-size: 0.8rem;
+  }
+  .review-files {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 8rem minmax(0, 1fr) auto;
+  }
+}
+.output .tabs > .primary {
+  background: var(--ink);
+  color: var(--paper);
+  border: 1px solid var(--ink);
+}
+.tag > .name + small {
+  transform: translate(-50%, calc(-100% - 19px));
+}
+
+/* In the village the controls are small signs standing over the picture, not a frame around it. */
+@media (min-width: 62rem) {
+  .village-view {
+    position: relative;
+  }
+  .village-view .top {
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 2300;
+    padding: 0.6rem 0.75rem;
+    background: none;
+    pointer-events: none;
+  }
+  .village-view .top > * {
+    pointer-events: auto;
+  }
+  .village-view .brand,
+  .village-view .top > button,
+  .village-view .top .views button,
+  .village-view .top p[role="status"] {
+    background: var(--pine);
+    box-shadow: 0 6px 14px -8px rgb(15 30 25 / 0.7);
+  }
+  .village-view .brand {
+    padding: 0.15rem 0.7rem;
+    border-radius: 8px;
+    font-size: 1.25rem;
+  }
+  .village-view .top p[role="status"] {
+    padding: 0.3rem 0.6rem;
+    border-radius: 7px;
+  }
+  .village-view .top button[aria-pressed="true"] {
+    background: var(--on-pine);
+  }
+  .village-view .top > button.primary {
+    background: var(--lamp);
+  }
+  .village-view .job {
+    position: absolute;
+    top: 3.7rem;
+    left: 50%;
+    z-index: 2150;
+    transform: translateX(-50%);
+    max-width: 30rem;
+    border-width: 1px;
+    border-radius: 8px;
+  }
+  .village-view .town .progress {
+    top: 3.7rem;
+    width: min(26rem, calc(100% - 1.5rem));
+  }
+  .village-view .panel:not(.wide) {
+    top: 3.7rem;
+  }
+  .village-view .panel {
+    bottom: 3.6rem;
+  }
+  .village-view .team {
+    position: absolute;
+    inset: auto 0.75rem 0.6rem 0.75rem;
+    z-index: 2150;
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+    background: none;
+    border: 0;
+    pointer-events: none;
+  }
+  .village-view .team button {
+    display: flex;
+    gap: 0.4rem;
+    max-width: 14rem;
+    padding: 0.3rem 0.65rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow: 0 6px 14px -8px rgb(15 30 25 / 0.7);
+    pointer-events: auto;
+  }
+  .village-view .team button[aria-pressed="true"] {
+    outline: 2px solid var(--lamp);
+  }
+  /* Only someone at work needs more than a name here. */
+  .village-view .team small,
+  .village-view .team button:not(.working) .doing {
+    display: none;
+  }
+  .village-view .controls {
+    bottom: 3.6rem;
+  }
+}
+@media (min-width: 62rem) {
+  .village-view .meter > summary > span {
+    display: none;
+  }
+}
+
+/* Someone who has gone inside is shown on the roof; press to follow them in. */
+.tag > .peek {
+  display: block;
+  width: max-content;
+  max-width: 15rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  min-height: 0;
+  padding: 3px 7px;
+  font: 500 11px/1.2 var(--sign);
+  color: #1d2b25;
+  background: rgba(255, 252, 242, 0.94);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.room-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 7rem;
+  transform: translateX(-50%);
+  z-index: 2200;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.45rem 0.8rem 0.45rem 0.45rem;
+  background: var(--paper);
+  border-radius: 10px;
+}
+
+/* The changes beside a room. */
+.workbench .changes {
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 62rem) {
+  .room-bar.beside {
+    left: calc(50% - 12rem);
+  }
+}
+@media (max-width: 61.99rem) {
+  .panel.workbench {
+    top: 55%;
+  }
+}
+
+/* Waiting on the owner. */
+.tag > .peek.due {
+  background: var(--lamp);
+  box-shadow: 0 0 0 3px rgb(242 180 65 / 0.35), 0 3px 8px -2px rgb(40 30 10 / 0.45);
 }

@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoEvents } from "./demo.ts";
-import { direct, fastForward, newWorld, roam, tick, type World } from "./director.ts";
-import { BUILDINGS, door, findPath, isOpen, VILLAGERS } from "./map.ts";
+import { attend, direct, fastForward, newWorld, roam, tick, type World } from "./director.ts";
+import { BENCHES, BUILDINGS, CHAT_SPOTS, door, findPath, isOpen, VILLAGERS, WAIT_SPOTS, WATER_SPOT } from "./map.ts";
 
 const event = (type: string, payload: Record<string, any>, task_id: number | null = 1, agent: string | null = null) => ({
   id: 1,
@@ -171,6 +171,7 @@ test("work is done inside the building, and a visitor does not stand on the owne
   const { cx, cz, w, d } = frame(forge);
   const at = stand("Blacksmith", smith, true);
   assert.ok(Math.abs(at.x - cx) < w / 2 && Math.abs(at.z - cz) < d / 2);
+  assert.equal(at.room, "forge"); // out of sight from the village, seen by going in
   const visitor = stand("Farmer", smith, true);
   assert.ok(Math.hypot(visitor.x - at.x, visitor.z - at.z) > 0.4);
 });
@@ -201,4 +202,38 @@ test("the council: all are summoned to their own seats, then only those with wor
   for (let i = 0; i < 20; i++) separate(crowd);
   for (const [i, a] of crowd.entries())
     for (const b of crowd.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > ELBOW_ROOM - 0.02);
+});
+
+test("every door and time-off spot can be walked to", () => {
+  const spots = [
+    ...BUILDINGS.map((b) => door(b.id)),
+    ...Object.keys(VILLAGERS).map((n) => door(`home:${n}`)),
+    ...BENCHES,
+    ...CHAT_SPOTS.flat(),
+    WATER_SPOT,
+    ...WAIT_SPOTS,
+  ];
+  for (const spot of spots) {
+    assert.ok(isOpen(spot), `${spot} is built on`);
+    assert.deepEqual(findPath(door("townhall"), spot).at(-1) ?? door("townhall"), spot, `no way to ${spot}`);
+  }
+});
+
+test("work waiting on the owner brings its author to the Town Hall, after the job in hand", () => {
+  const world = newWorld();
+  world.tasks[1] = { agent: "Blacksmith", title: "t" };
+  direct(world, event("TOOL_EXECUTED", { tool: "Edit", target: "a.py" }));
+  attend(world, ["Blacksmith"]); // still has the file to write
+  settle(world);
+  assert.deepEqual([world.actors.Blacksmith.doing, world.actors.Blacksmith.tile], ["working", door("forge")]);
+
+  direct(world, event("RUN_FINISHED", { outcome: "completed" }));
+  attend(world, ["Blacksmith"]);
+  attend(world, ["Blacksmith"]); // calling again changes nothing
+  settle(world);
+  assert.deepEqual([world.actors.Blacksmith.doing, world.actors.Blacksmith.tile], ["waiting", WAIT_SPOTS[0]]);
+
+  attend(world, []);
+  settle(world);
+  assert.deepEqual([world.actors.Blacksmith.doing, world.actors.Blacksmith.tile], ["sleeping", door("home:Blacksmith")]);
 });
