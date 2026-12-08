@@ -25,7 +25,7 @@ from village.orchestrator.dispatcher import (
 )
 from village.orchestrator.messages import MAX_QUESTIONS
 from village.orchestrator.review import REVIEW_SCHEMA, risk_flags
-from village.tools.git import git, is_dirty
+from village.tools.git import git
 from village.tools.worktree import worktree_path
 
 
@@ -199,7 +199,6 @@ def test_conflict_fails_the_task_and_retry_starts_fresh(session, repo):
     accept(session, second)
     assert second.status == S.FAILED
     assert (repo / "same.py").read_text() == "one"
-    assert not is_dirty(repo)
     assert "task-2-old-0" in git(repo, "branch", "--list", "village/*").stdout
 
     transition(second, S.READY)
@@ -235,14 +234,10 @@ def test_stopped_docker_leaves_the_task_in_review(session, repo):
     assert second.status == S.FAILED
 
 
-@pytest.mark.parametrize("spoil", ["dirty", "other branch"])
-def test_merge_refused_when_project_not_ready(session, repo, spoil):
+def test_refused_on_another_branch(session, repo):
     plan, [task] = make(session, repo, item("a"))
     go(session, plan, Script((DONE, {"a.py": "1"})))
-    if spoil == "dirty":
-        (repo / "mine.txt").write_text("owner's work")
-    else:
-        git(repo, "switch", "-q", "-c", "feature")
+    git(repo, "switch", "-q", "-c", "feature")
     with pytest.raises(ValueError):
         accept(session, task)
     assert task.status == S.IN_REVIEW
@@ -323,6 +318,9 @@ def test_findings_are_fixed_once_then_left_to_the_owner(session, repo):
     assert [r["verdict"] for r in events_of(session, "REVIEW_COMPLETED")] == ["changes", "changes"]
     accept(session, task)  # the owner may overrule the reviewer
     assert task.status == S.DONE and (repo / "a.py").read_text() == "2"
+    fix = [c for c in runner.calls if "sent back" in c["prompt"]]
+    # The fix continues the same session and is told only what changed.
+    assert [c["resume"] for c in fix] == ["s1"] and "written rules" not in fix[0]["prompt"]
 
 
 def test_failed_review_leaves_the_task_for_the_owner(session, repo):
@@ -404,3 +402,69 @@ def test_orphaned_runs_are_failed(session, repo):
     recover(session)
     assert task.status == S.FAILED
     assert session.scalars(select(Run)).one().outcome == Outcome.FAILED
+
+
+def owner_state(repo):
+    return git(repo, "rev-parse", "HEAD").stdout, git(repo, "diff", "--cached", "--name-status").stdout
+
+
+def test_approving_writes_files_but_never_commits_or_stages(session, repo):
+    (repo / "app.py").write_bytes(b"one\r\ntwo\r\nthree\r\n")
+    (repo / "old.py").write_text("bye\n")
+    (repo / ".gitignore").write_text("tests/\n")
+    git(repo, "config", "core.autocrlf", "true")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    (repo / "mine.txt").write_text("my own uncommitted work")
+    (repo / "staged.txt").write_text("staged by me")
+    git(repo, "add", "staged.txt")
+    before = owner_state(repo)
+    plan, [first, second] = make(session, repo, item("a"), item("b", depends_on=["a"]))
+
+    class Edits:
+        seen = []
+
+        async def run(self, prompt, config, workdir, resume=None, schema=None):
+            work = Path(workdir)
+            if not self.seen:
+                assert (work / "mine.txt").exists()  # the villager sees the owner's uncommitted files
+                (work / "app.py").write_text("one\nTWO\nthree\n")
+                (work / "old.py").unlink()
+                (work / "tests").mkdir()
+                (work / "tests" / "test_new.py").write_text("x = 1\n")
+            else:
+                assert "TWO" in (work / "app.py").read_text()  # and the work approved before it
+                (work / "b.py").write_text("2\n")
+            self.seen.append(1)
+            yield DONE
+
+    runner = Edits()
+    go(session, plan, runner)
+    accept(session, first)
+    assert first.status == S.DONE and owner_state(repo) == before
+    assert (repo / "app.py").read_bytes() == b"one\r\nTWO\r\nthree\r\n" and not (repo / "old.py").exists()
+    assert (repo / "tests" / "test_new.py").exists()  # ignored by Git, but not lost
+    assert (repo / "mine.txt").read_text() == "my own uncommitted work"
+    go(session, plan, runner)
+    accept(session, second)
+    assert second.status == S.DONE and (repo / "b.py").exists() and owner_state(repo) == before
+
+
+def test_the_owners_edit_of_the_same_lines_is_never_overwritten(session, repo):
+    (repo / "app.py").write_text("one\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    plan, [task] = make(session, repo, item("a"))
+    go(session, plan, Script((DONE, {"app.py": "theirs\n"})))
+    (repo / "app.py").write_text("mine\n")
+    accept(session, task)
+    assert task.status == S.FAILED and (repo / "app.py").read_text() == "mine\n"
+
+
+def test_a_run_cut_off_at_the_step_limit_resumes_where_it_was(session, repo):
+    plan, [task] = make(session, repo, item("a"))
+    go(session, plan, Script(RunResult(Outcome.STEP_LIMIT, session_id="s1")))
+    transition(task, S.READY)
+    runner = Script((DONE, {"a.py": "1"}))
+    go(session, plan, runner)
+    assert runner.calls[0]["resume"] == "s1" and "Continue the task" in runner.calls[0]["prompt"]

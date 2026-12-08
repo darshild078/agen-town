@@ -1,4 +1,4 @@
-"""The owner's controls. The dashboard only reads.
+"""The owner's controls, as commands. The dashboard offers the same ones.
 
 uv run python -m village.cli plan <git workspace> "<goal>"
 uv run python -m village.cli approve-plan <plan id>
@@ -33,7 +33,8 @@ from village.orchestrator.dispatcher import (
     reject_task,
     run_plan,
 )
-from village.tools.git import is_dirty
+from village.tools.lock import Busy, dispatcher_lock
+from village.tools.worktree import folder_problem
 
 
 def latest(session: Session, task: Task, type: str) -> dict | None:
@@ -88,13 +89,14 @@ async def main() -> None:
     # Windows consoles default to a code page that cannot print everything a model writes.
     sys.stdout.reconfigure(errors="replace")
 
-    with Session(make_engine()) as session:
+    engine = make_engine()
+    with Session(engine) as session:
         seed_villagers(session)
         session.commit()
         if args.command == "plan":
             workspace = args.workspace.resolve()
-            if not (workspace / ".git").exists() or is_dirty(workspace):
-                raise SystemExit("the workspace must be a git repository with no uncommitted changes")
+            if problem := folder_problem(workspace):
+                raise SystemExit(problem)
             show(session, await create_plan(session, args.goal, workspace, ClaudeCodeRunner()))
         elif args.command in ("approve-plan", "run", "status"):
             plan = find(session, Plan, args.id)
@@ -103,7 +105,11 @@ async def main() -> None:
             elif args.command == "run":
                 if not plan.approved_at:
                     raise SystemExit("approve the plan first")
-                print(await run_plan(session, plan, ClaudeCodeRunner()))
+                try:
+                    with dispatcher_lock(engine):
+                        print(await run_plan(session, plan, ClaudeCodeRunner()))
+                except Busy as busy:
+                    raise SystemExit(f"{busy}; stop it in the dashboard first") from busy
             show(session, plan)
         else:
             task = find(session, Task, args.id)

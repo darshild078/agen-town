@@ -96,3 +96,13 @@ def test_cmd_shim_refused(tmp_path):
 def test_env_has_no_keys_or_parent_session():
     env = clean_env({"PATH": "p", "ANTHROPIC_API_KEY": "k", "Claude_Code_Simple": "1", "CLAUDE_CONFIG_DIR": "d"})
     assert env == {"PATH": "p", "CLAUDE_CONFIG_DIR": "d"}
+
+
+def test_a_stopped_run_still_reports_what_it_used():
+    parser = StreamParser()
+    assert parser.partial_usage() is None
+    # The CLI repeats a message once per content block, so the id decides what is counted.
+    for id in ("m1", "m1", "m2"):
+        usage = {"input_tokens": 2, "output_tokens": 10}
+        parser.feed(lines({"type": "assistant", "message": {"id": id, "content": [], "usage": usage}}))
+    assert parser.partial_usage()["usage"]["output_tokens"] == 20

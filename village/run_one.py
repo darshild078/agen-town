@@ -5,6 +5,7 @@ uv run python -m village.run_one <workspace> "<what to do>" [--agent Librarian]
 
 import argparse
 import asyncio
+import sys
 from pathlib import Path
 
 from sqlalchemy import select
@@ -25,6 +26,8 @@ async def main() -> None:
     parser.add_argument("brief")
     parser.add_argument("--agent", default="Blacksmith", choices=[n for n in VILLAGERS if n != "Chief"])
     args = parser.parse_args()
+    # Piped output on Windows uses a code page that cannot print everything a model writes.
+    sys.stdout.reconfigure(errors="replace")
 
     with Session(make_engine()) as session:
         seed_villagers(session)

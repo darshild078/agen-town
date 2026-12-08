@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from village.agents.config import READ_ONLY, AgentConfig, latest_agent
 from village.agents.runner import Outcome, Runner, RunResult
 from village.core.models import Agent, Event, Plan, Task
-from village.tools.git import current_branch
+from village.tools.worktree import current_bases, repos
 
 MAX_TASKS = 8
 ATTEMPTS = 2
@@ -88,23 +88,31 @@ Rules:
 - Use as few tasks as possible, at most {MAX_TASKS}. One task is fine for a small goal.
 - A task starts only after the tasks in depends_on are finished and approved.
 - Each brief must be understandable on its own and say what done looks like.
-- Every task that changes files must also add pytest tests. Only the standard library and pytest are available.
-- Do not add review tasks; the owner reviews every task."""
+- Every task that changes Python code must also add pytest tests. They run offline with the project's Python dependencies: no database, network or secrets.
+- JavaScript and TypeScript changes are checked by the project's type check and build. Do not ask for pytest tests that read their source.
+- Do not add review tasks; the owner reviews every task.
+- A task for a read-only villager asks one focused question about named files or folders. Never ask anyone to read the whole repository; you have already looked at it."""
 
 
 async def create_plan(session: Session, goal: str, workspace: Path, runner: Runner) -> Plan:
-    base_branch = current_branch(workspace)  # fails before any Claude usage
+    base_branch = current_bases(workspace)  # fails before any Claude usage
     chief = latest_agent(session, "Chief")
     # Whatever the database says, planning never writes.
     config = replace(AgentConfig.from_dict(chief.config), tools=READ_ONLY)
     agents = workers(session)
     prompt = _prompt(goal, agents)
+    inner = repos(workspace)
+    if "" not in inner:
+        prompt += (
+            f"\n\nThe folder holds separate Git repositories: {', '.join(inner)}. Workers see only those, not other "
+            "files here. Name paths from this folder. Each repository is tested on its own, from its own root."
+        )
 
     def record(type: str, payload: dict) -> None:
-        session.add(Event(type=type, payload=payload))
+        session.add(Event(agent="Chief", type=type, payload=payload))
         session.commit()
 
-    record("PLAN_REQUESTED", {"goal": goal})
+    record("PLAN_REQUESTED", {"goal": goal, "workspace": str(workspace)})
     error = ""
     for _ in range(ATTEMPTS):
         result = RunResult(Outcome.FAILED, text="runner returned no result")
@@ -112,6 +120,8 @@ async def create_plan(session: Session, goal: str, workspace: Path, runner: Runn
         async for item in runner.run(prompt + retry_note, config, workspace, schema=PLAN_SCHEMA):
             if isinstance(item, RunResult):
                 result = item
+            else:
+                record(item.type, item.payload)  # what the Chief read and said while planning
         if result.outcome != Outcome.COMPLETED:
             record("PLAN_FAILED", {"outcome": result.outcome, "text": result.text[:2000]})
             raise RuntimeError(f"the Chief run ended as {result.outcome}: {result.text[:500]}")
@@ -133,5 +143,6 @@ async def create_plan(session: Session, goal: str, workspace: Path, runner: Runn
         created[t["key"]].dependencies = [created[k] for k in dict.fromkeys(t["depends_on"])]
     session.add_all(created.values())
     session.flush()
-    record("PLAN_CREATED", {"plan_id": plan.id, "tasks": len(created), "usage": result.usage})
+    given = sorted({t["agent"] for t in proposed})
+    record("PLAN_CREATED", {"plan_id": plan.id, "tasks": len(created), "agents": given, "usage": result.usage})
     return plan

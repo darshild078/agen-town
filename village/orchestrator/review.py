@@ -14,7 +14,7 @@ from village.core.models import TaskStatus as S
 from village.core.state import MAX_RETRIES, transition
 from village.orchestrator.messages import send
 from village.tools.git import git
-from village.tools.worktree import branch_name
+from village.tools.worktree import bases, branch_name, start_of
 
 REVIEWERS = ("Judge", "Guard")  # with the owner, the only senders of review findings
 DIFF_LIMIT = 60_000
@@ -55,11 +55,17 @@ def needs_review(session: Session, task: Task) -> bool:
 
 
 async def review_task(session: Session, task: Task, runner: Runner, workdir: Path) -> Outcome:
-    repo, base, branch = Path(task.plan.workspace), task.plan.base_branch, branch_name(task.id)
-    span = f"{base}...{branch}"
-    names = git(repo, "diff", "--name-status", "--no-renames", span).stdout.splitlines()
-    risks = risk_flags([tuple(line.split("\t", 1)) for line in names])
-    diff = git(repo, "diff", "--no-ext-diff", span).stdout
+    folder, branch = Path(task.plan.workspace), branch_name(task.id)
+    changes, diff = [], ""
+    for name, base in bases(task.plan.base_branch).items():
+        repo = folder / name
+        span = f"{start_of(repo, task.id, base)}...{branch}"
+        prefix = f"{name}/" if name else ""
+        for line in git(repo, "diff", "--name-status", "--no-renames", span).stdout.splitlines():
+            status, path = line.split("\t", 1)
+            changes.append((status, prefix + path))
+        diff += git(repo, "diff", "--no-ext-diff", f"--src-prefix=a/{prefix}", f"--dst-prefix=b/{prefix}", span).stdout
+    risks = risk_flags(changes)
     if len(diff) > DIFF_LIMIT:
         diff = diff[:DIFF_LIMIT] + "\n[cut: read the files for the rest]"
 
@@ -70,8 +76,8 @@ async def review_task(session: Session, task: Task, runner: Runner, workdir: Pat
     # Nobody reviews their own work.
     reviewers = [name for name in wanted if name != author and latest_agent(session, name)]
 
-    def record(type: str, payload: dict) -> None:
-        session.add(Event(task_id=task.id, type=type, payload=payload))
+    def record(type: str, payload: dict, agent: str | None = None) -> None:
+        session.add(Event(task_id=task.id, agent=agent, type=type, payload=payload))
         session.commit()
 
     record("REVIEW_STARTED", {"reviewers": reviewers})
@@ -81,24 +87,35 @@ async def review_task(session: Session, task: Task, runner: Runner, workdir: Pat
     verdicts: dict[str, dict] = {}
     usage: list[dict] = []
     for name in reviewers:
-        config = replace(AgentConfig.from_dict(latest_agent(session, name).config), tools=READ_ONLY)
+        saved = AgentConfig.from_dict(latest_agent(session, name).config)
+        # Reviewing a change uses the review guidance, whatever the villager uses for its own tasks.
+        config = replace(saved, tools=READ_ONLY, skills=("ponytail-review",))
         prompt = (
             f"Review this change by the {author}. The tests already pass.\n\n"
             f"Task: {task.title}\n{task.brief}\n\n"
-            "Use verdict 'changes' only for a real defect or a missed requirement, never for style. "
-            f"Put what must change in findings.\n\n<diff>\n{diff}\n</diff>"
+            "Use verdict 'changes' only for a real defect, a missed requirement or a broken project rule "
+            "(.claude/rules files list the paths they cover; read only those matching this diff), never for style. "
+            "The diff is complete: open another file only to settle a specific doubt. "
+            f"In findings, say in a few lines what must change, or what you checked.\n\n<diff>\n{diff}\n</diff>"
         )
         result = RunResult(Outcome.FAILED, text="runner returned no result")
         async for item in runner.run(prompt, config, workdir, schema=REVIEW_SCHEMA):
             if isinstance(item, RunResult):
                 result = item
+            else:
+                record(item.type, item.payload, name)
         if result.outcome == Outcome.RATE_LIMITED:
             return result.outcome  # reviewed on the next run of the plan
         verdict = result.data or {}
         if result.outcome != Outcome.COMPLETED or verdict.get("verdict") not in ("pass", "changes"):
-            record("REVIEW_FAILED", {"reviewer": name, "text": result.text[:2000]})
+            record("REVIEW_FAILED", {"reviewer": name, "text": result.text[:2000]}, name)
             return Outcome.FAILED
         verdicts[name] = verdict
+        record(
+            "REVIEW_VERDICT",
+            {"verdict": verdict["verdict"], "findings": verdict.get("findings", "")[:4000], "usage": result.usage},
+            name,
+        )
         if result.usage:
             usage.append(result.usage)
 

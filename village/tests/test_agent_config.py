@@ -64,3 +64,18 @@ def test_villagers_differ_on_the_command_line():
     assert "Read,Edit,Write,Grep,Glob" in smith and "sonnet" in smith
     assert "Read,Grep,Glob" in librarian and "haiku" in librarian
     assert smith[-1] != librarian[-1]  # system prompt
+
+
+def test_a_villager_gets_its_installed_skills_and_nothing_else(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    skill = tmp_path / "plugins/marketplaces/ponytail/skills/ponytail/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    lines = ["---", "name: ponytail", "---", "# Ponytail", "Reuse first.", "## Levels", "lite", "## Rules", "Small."]
+    skill.write_text(chr(10).join(lines))
+    config = AgentConfig("p", "x", skills=("ponytail", "impeccable"))  # impeccable is not installed here
+    prompt = config.system_prompt
+    assert "Reuse first." in prompt and "Small." in prompt and "rules and your task win" in prompt
+    assert "lite" not in prompt and "name: ponytail" not in prompt and "<impeccable>" not in prompt
+    assert AgentConfig.from_dict(config.to_dict()) == config
+    with pytest.raises(ValueError):
+        AgentConfig("p", "x", skills=("anything",))

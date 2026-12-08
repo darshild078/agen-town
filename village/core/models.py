@@ -111,6 +111,7 @@ class Event(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"))
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id"))
+    agent: Mapped[str | None]  # the villager who acted, when one did
     type: Mapped[str]
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -34,6 +34,7 @@ def send(session: Session, message: Message) -> None:
     session.add(
         Event(
             task_id=message.task_id,
+            agent=None if message.sender == "Owner" else message.sender,
             type="MESSAGE_SENT",
             payload={"id": message.id, "type": message.type, "from": message.sender,
                      "to": message.receiver, "body": message.body[:2000]},
@@ -74,11 +75,14 @@ async def answer_question(session: Session, task: Task, runner: Runner, workdir:
     async for item in runner.run(prompt, config, workdir):
         if isinstance(item, RunResult):
             result = item
+        else:
+            session.add(Event(task_id=task.id, agent=question.receiver, type=item.type, payload=item.payload))
+            session.commit()
 
     if result.outcome == Outcome.RATE_LIMITED:
         return result.outcome  # the question stays pending and the task keeps waiting
     if result.outcome != Outcome.COMPLETED or not result.text.strip():
-        session.add(Event(task_id=task.id, type="TASK_BLOCKED", payload={"reason": "no answer"}))
+        session.add(Event(task_id=task.id, agent=question.receiver, type="TASK_BLOCKED", payload={"reason": "no answer"}))
         transition(task, S.FAILED)
         session.commit()
         return Outcome.FAILED
@@ -91,6 +95,7 @@ async def answer_question(session: Session, task: Task, runner: Runner, workdir:
     session.add(
         Event(
             task_id=task.id,
+            agent=reply.sender,
             type="MESSAGE_REPLIED",
             payload={"id": reply.id, "from": reply.sender, "to": reply.receiver,
                      "body": reply.body[:2000], "usage": result.usage},

@@ -48,6 +48,14 @@ class StreamParser:
         self.limited = False
         self.steps = 0
         self.result: RunResult | None = None
+        self._tokens: dict[str, dict] = {}  # message id: its usage, for runs killed before the result line
+
+    def partial_usage(self) -> dict | None:
+        """What a run used when it was stopped, so the meter does not forget the most expensive runs."""
+        keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+        if not self._tokens:
+            return None
+        return {"usage": {k: sum(u.get(k) or 0 for u in self._tokens.values()) for k in keys}, "cost_usd": None}
 
     def feed(self, line: str) -> list[AgentEvent]:
         try:
@@ -63,6 +71,8 @@ class StreamParser:
         elif kind == "system" and msg.get("subtype") == "permission_denied":
             return [AgentEvent("TOOL_DENIED", {"tool": msg.get("tool_name")})]
         elif kind == "assistant":
+            if usage := msg["message"].get("usage"):
+                self._tokens[msg["message"].get("id") or str(len(self._tokens))] = usage
             return self._assistant(msg["message"].get("content", []))
         elif kind == "rate_limit_event":
             info = msg.get("rate_limit_info", {})
@@ -141,14 +151,14 @@ class ClaudeCodeRunner:
                     try:
                         line = await asyncio.wait_for(proc.stdout.readline(), max(deadline - loop.time(), 0))
                     except TimeoutError:
-                        yield RunResult(Outcome.TIMED_OUT, session_id=parser.session_id)
+                        yield RunResult(Outcome.TIMED_OUT, session_id=parser.session_id, usage=parser.partial_usage())
                         return
                     if not line:
                         break
                     for event in parser.feed(line.decode(errors="replace")):
                         yield event
                     if parser.steps > config.max_steps:
-                        yield RunResult(Outcome.STEP_LIMIT, session_id=parser.session_id)
+                        yield RunResult(Outcome.STEP_LIMIT, session_id=parser.session_id, usage=parser.partial_usage())
                         return
                     if parser.result:
                         yield parser.result

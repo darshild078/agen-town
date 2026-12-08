@@ -3,12 +3,13 @@ import subprocess
 from pathlib import Path
 
 
-def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+def git(repo: Path, *args: str, check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
     """Git as the village: no hooks, no signing, its own name."""
     return subprocess.run(
         ["git", "-C", str(repo), "-c", f"core.hooksPath={os.devnull}", "-c", "commit.gpgsign=false",
-         "-c", "user.name=Village", "-c", "user.email=village@localhost", *args],
-        check=check, capture_output=True, text=True, errors="replace",
+         # quotepath off: a quoted, escaped file name would slip past the risk patterns.
+         "-c", "core.quotepath=off", "-c", "user.name=Village", "-c", "user.email=village@localhost", *args],
+        check=check, env=env, capture_output=True, encoding="utf-8", errors="replace",
     )  # fmt: skip
 
 
