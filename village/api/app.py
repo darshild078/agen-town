@@ -63,10 +63,23 @@ def _event(e: Event) -> dict:
             "at": e.created_at.isoformat() + "Z"}  # fmt: skip
 
 
+PHASES = {
+    "TASK_ASSIGNED": None,
+    "TESTS_STARTED": "testing",
+    "TESTS_RUN": "testing",
+    "RUN_FINISHED": None,
+    "REVIEW_STARTED": "reviewing",
+    "REVIEW_COMPLETED": None,
+}
+
+
 def _task(session: Session, task: Task, agents: dict[int, Agent]) -> dict:
     latest: dict[str, dict] = {}
+    phase = None  # testing and reviewing happen inside one status, so the events say which
     for event in session.scalars(select(Event).where(Event.task_id == task.id).order_by(Event.id)):
         latest[event.type] = event.payload
+        if event.type in PHASES:
+            phase = PHASES[event.type]
     agent = agents.get(task.agent_id)
     review = latest.get("REVIEW_COMPLETED")
     return {
@@ -74,6 +87,7 @@ def _task(session: Session, task: Task, agents: dict[int, Agent]) -> dict:
         "title": task.title,
         "brief": task.brief,
         "status": task.status,
+        "phase": phase if task.status in (S.RUNNING, S.IN_REVIEW) else None,
         "retries": task.retries,
         "agent": agent.name if agent else None,
         "profession": agent.config.get("profession") if agent else None,
@@ -206,6 +220,7 @@ def create_app(engine: Engine | None = None, runner: Runner | None = None, verif
                     "base_branch": plan.base_branch
                     and ", ".join(f"{n}: {b}" if n else b for n, b in bases(plan.base_branch).items()),
                     "approved": plan.approved_at is not None,
+                    "created": plan.created_at.isoformat() + "Z",
                     "usage": plan_usage(session, plan.id),
                     "tasks": [
                         _task(session, task, agents)

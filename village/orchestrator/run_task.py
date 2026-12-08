@@ -141,6 +141,7 @@ async def run_task(
                 status = S.IN_REVIEW
         else:
             # The agent saying it finished is not enough: the tests decide.
+            record("TESTS_STARTED", {})
             passed, report = await asyncio.to_thread(verify, workdir)
             record("TESTS_RUN", {"passed": passed, "output": report})
             if passed:

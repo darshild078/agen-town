@@ -40,7 +40,7 @@ def go(world, runner, passed=True):
 
 def test_success_is_committed_and_sent_to_review(world):
     events = go(world, FakeRunner([AgentEvent("AGENT_REPLY", {"text": "ok"}), DONE], {"a.py": "x = 1\n"}))
-    assert events == ["TASK_ASSIGNED", "AGENT_REPLY", "TESTS_RUN", "CHANGES_COMMITTED", "RUN_FINISHED"]
+    assert events == ["TASK_ASSIGNED", "AGENT_REPLY", "TESTS_STARTED", "TESTS_RUN", "CHANGES_COMMITTED", "RUN_FINISHED"]
     assert world[1].status == S.IN_REVIEW
 
 

@@ -45,6 +45,7 @@ def test_plans_show_what_the_owner_needs(world):
     [plan] = client.get("/api/plans").json()
     [task] = plan["tasks"]
     assert (plan["approved"], task["agent"], task["status"]) == (False, "Blacksmith", "pending")
+    assert plan["created"].endswith("Z") and task["phase"] is None
     assert task["summary"] == "built it"
     assert task["review"]["verdict"] == "pass" and task["risks"] == ["dependency change"]
 
